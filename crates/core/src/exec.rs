@@ -22,6 +22,8 @@ pub(crate) enum Capability {
     },
     /// Imported from a service's OpenAPI document.
     OpenApi(crate::openapi::ApiOperation),
+    /// A tool of a shell plugin.
+    Plugin(crate::plugins::PluginTool),
 }
 
 impl Capability {
@@ -30,6 +32,7 @@ impl Capability {
             Capability::Config(c) => &c.name,
             Capability::Page { action, .. } => &action.name,
             Capability::OpenApi(o) => &o.name,
+            Capability::Plugin(t) => &t.name,
         }
     }
     pub(crate) fn permission(&self) -> Permission {
@@ -37,6 +40,7 @@ impl Capability {
             Capability::Config(c) => c.permission,
             Capability::Page { action, .. } => action.permission,
             Capability::OpenApi(o) => o.permission,
+            Capability::Plugin(t) => t.permission,
         }
     }
     pub(crate) fn description(&self) -> String {
@@ -44,6 +48,7 @@ impl Capability {
             Capability::Config(c) => c.description.clone(),
             Capability::Page { action, .. } => action.description.clone(),
             Capability::OpenApi(o) => o.description.clone(),
+            Capability::Plugin(t) => t.description.clone(),
         }
     }
     pub(crate) fn input_schema(&self) -> Value {
@@ -51,6 +56,7 @@ impl Capability {
             Capability::Config(c) => c.input_schema.clone(),
             Capability::Page { action, .. } => action.input_schema.clone(),
             Capability::OpenApi(o) => Some(o.input_schema.clone()),
+            Capability::Plugin(t) => Some(t.input_schema.clone()),
         }
         .unwrap_or_else(|| json!({ "type": "object", "properties": {} }))
     }
@@ -86,6 +92,14 @@ impl Capability {
                 "source": "openapi",
                 "target": format!("{} {}:{}", o.method, o.service, o.path),
             }),
+            Capability::Plugin(t) => json!({
+                "name": t.name,
+                "description": t.description,
+                "permission": t.permission,
+                "input_schema": t.input_schema,
+                "source": "plugin",
+                "target": format!("plugin {} tool {}", t.plugin, t.tool),
+            }),
         }
     }
 }
@@ -109,6 +123,11 @@ impl Shell {
         for op in self.inner.imported.read().unwrap().iter() {
             if !caps.iter().any(|c| c.name() == op.name) {
                 caps.push(Capability::OpenApi(op.clone()));
+            }
+        }
+        for t in self.inner.plugins.tools() {
+            if !caps.iter().any(|c| c.name() == t.name) {
+                caps.push(Capability::Plugin(t));
             }
         }
         for (page, action) in self.inner.hub.actions() {
@@ -546,6 +565,7 @@ impl Shell {
                     Err(format!("{} {url} returned {status}: {body}", op.method))
                 }
             }
+            Capability::Plugin(t) => self.inner.plugins.call(&t, input).await,
             Capability::Page { page, .. } => {
                 self.inner
                     .hub

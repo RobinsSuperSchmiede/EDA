@@ -3,7 +3,7 @@
 
 use super::connect;
 use crate::output::{self, bold, cyan, dim, yellow};
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -13,6 +13,86 @@ pub enum Action {
     Devices,
     Revoke { device: String },
     Unblock { address: String },
+}
+
+/// The pairing URI from the argument, or from a file with `@path`.
+fn pairing(arg: &str) -> Result<openshell_core::remote::client::Pairing> {
+    let text = match arg.strip_prefix('@') {
+        Some(path) => std::fs::read_to_string(path).with_context(|| format!("cannot read {path}"))?,
+        None => arg.to_string(),
+    };
+    openshell_core::remote::client::Pairing::parse(&text)
+}
+
+fn remote_client(arg: &str, compatible: bool) -> Result<openshell_core::remote::client::RemoteClient> {
+    openshell_core::remote::client::RemoteClient::new(pairing(arg)?, compatible)
+}
+
+/// `openshell remote connect`: MCP over stdio to a remote app (stdout carries only JSON-RPC).
+pub async fn connect_mcp(arg: &str, compatible: bool) -> Result<()> {
+    let client = remote_client(arg, compatible)?;
+    openshell_core::remote::client::serve_mcp(client).await
+}
+
+/// `openshell remote tunnel <service>`.
+pub async fn tunnel(arg: &str, service: &str, bind: &str, port: u16, compatible: bool) -> Result<()> {
+    let client = std::sync::Arc::new(remote_client(arg, compatible)?);
+    let ip: std::net::IpAddr = bind.parse().with_context(|| format!("`{bind}` is not an IP address"))?;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let app = client.pairing.app.clone().unwrap_or_else(|| "the remote app".into());
+    let service_name = service.to_string();
+    let task = tokio::spawn(openshell_core::remote::client::tunnel(
+        client,
+        service_name,
+        std::net::SocketAddr::new(ip, port),
+        Some(tx),
+    ));
+    if let Ok(addr) = rx.await {
+        println!("{} {} {} {service} on {app}", bold("tunnel"), cyan(&addr.to_string()), dim("→"));
+        println!("  {}", dim("post-quantum TLS, both sides authenticated; Ctrl+C stops the tunnel"));
+    }
+    task.await??;
+    Ok(())
+}
+
+/// `openshell remote check`.
+pub async fn check(arg: &str, compatible: bool, as_json: bool) -> Result<()> {
+    let client = remote_client(arg, compatible)?;
+    let r = openshell_core::remote::client::check(&client).await?;
+    if as_json {
+        println!("{}", serde_json::to_string_pretty(&r)?);
+        return Ok(());
+    }
+    let yes_no = |b: bool, yes: &str, no: &str| if b { output::green(yes) } else { yellow(no) };
+    println!("{} {}", bold("remote app"), r["app"].as_str().unwrap_or("?"));
+    println!("  {} {}", dim("url:            "), r["url"].as_str().unwrap_or(""));
+    println!(
+        "  {} {} {}",
+        dim("key exchange:   "),
+        r["key_exchange"].as_str().unwrap_or("none (plain HTTP)"),
+        yes_no(r["post_quantum"] == true, "(post-quantum hybrid)", "(classical: not quantum-safe)")
+    );
+    println!("  {} {}", dim("cipher:         "), r["cipher_suite"].as_str().unwrap_or("-"));
+    println!(
+        "  {} {}",
+        dim("authentication: "),
+        yes_no(
+            r["gateway_authenticated"] == true,
+            "both sides proved the pairing secret for this connection",
+            "bearer token (compatible mode)"
+        )
+    );
+    let n = r["functions"].as_array().map(|a| a.len()).unwrap_or(0);
+    println!("  {} {n}", dim("functions:      "));
+    for e in r["exposed"].as_array().into_iter().flatten() {
+        println!(
+            "  {} {} {}",
+            dim("exposed:        "),
+            e["service"].as_str().unwrap_or("?"),
+            dim(&format!("({})", e["protocol"].as_str().unwrap_or("?")))
+        );
+    }
+    Ok(())
 }
 
 pub async fn run(dir: &Path, action: Action) -> Result<()> {
@@ -84,6 +164,12 @@ fn show(r: &Value) -> Result<()> {
             println!("  {} {} {}", dim("tls:     "), fp, dim(&format!("({kind})")));
         }
         None => println!("  {} {}", dim("tls:     "), dim("off – plain HTTP, use a trusted network or VPN")),
+    }
+    if r["security"] == "post-quantum" {
+        println!(
+            "  {} post-quantum (TLS 1.3, X25519MLKEM768, channel-bound login: `openshell remote connect`)",
+            dim("security:")
+        );
     }
     let allow: Vec<&str> = r["allow"].as_array().into_iter().flatten().filter_map(|a| a.as_str()).collect();
     println!(

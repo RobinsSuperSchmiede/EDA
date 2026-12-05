@@ -2,9 +2,10 @@
 //! desired state (`Control`) and to what the process actually does.
 
 use crate::health;
+use crate::isolate;
 use crate::logs::LogStream;
 use crate::plan::{BuildDef, DefKind, SetupDef};
-use crate::process::{terminate, LimitJob};
+use crate::process::terminate;
 use crate::{static_server, Control, Inner, ServiceState, Slot};
 use chrono::Utc;
 use openshell_config::RestartPolicy;
@@ -339,7 +340,7 @@ async fn run_setup(rt: &Inner, slot: &Slot, setup: &SetupDef, ctrl: &mut Ctrl) -
 async fn run_process(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) -> Exit {
     let DefKind::Process { command, args } = &slot.def.kind else { unreachable!() };
     let name = &slot.def.name;
-    let mut cmd = match rt.adapter.command(command, args, &slot.def.cwd, &process_env(rt, slot)) {
+    let cmd = match rt.adapter.command(command, args, &slot.def.cwd, &process_env(rt, slot)) {
         Ok(c) => c,
         Err(e) => return Exit::Error(format!("{e:#}")),
     };
@@ -351,6 +352,26 @@ async fn run_process(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) -> Exit {
         s.state = ServiceState::Starting;
         s.exit_code = None;
     });
+    // isolation level and OS-enforced limits (job object, cgroup, Landlock, sandbox profile)
+    let data_dir = rt.extra_env.read().unwrap().get("OPENSHELL_DATA_DIR").map(std::path::PathBuf::from);
+    let req = isolate::Request {
+        name,
+        level: slot.def.isolation,
+        limits: slot.def.limits.as_ref(),
+        write: &slot.def.sandbox_write,
+        network: slot.def.network,
+        data_dir,
+        port: slot.def.port,
+        app_ports: rt.slots.iter().filter(|s| s.def.name != *name).filter_map(|s| s.def.port).collect(),
+    };
+    let (mut cmd, guard) = match isolate::prepare(cmd, &req) {
+        Ok(x) => x,
+        Err(e) => return Exit::Error(e),
+    };
+    if let Some(c) = &slot.def.container {
+        // a container left over from an earlier run (crash, power loss) would block the name
+        remove_container(c).await;
+    }
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
@@ -360,20 +381,16 @@ async fn run_process(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) -> Exit {
             ))
         }
     };
+    // the per-service job (limits, isolation) nests inside the shell's job, so assign it first
+    let attached = guard.attach(&child);
     if let Some(job) = &rt.job {
         job.assign(&child);
     }
-    // OS-enforced limits (Windows: CPU rate and process count); kept alive for this run
-    let _limit_job = match slot.def.limits.as_ref().filter(|l| LimitJob::needed(l)) {
-        Some(l) => {
-            let job = LimitJob::new(l).filter(|j| j.assign(&child));
-            if job.is_none() {
-                rt.logs.system(name, "could not apply the CPU and process limits to the process");
-            }
-            job
-        }
-        None => None,
-    };
+    if !attached {
+        terminate(&mut child, slot.def.stop_timeout).await;
+        return Exit::Error("could not apply the limits or isolation to the process".into());
+    }
+    let _guard = guard;
     slot.kill_reason.lock().unwrap().take();
     let pid = child.id();
     slot.update(rt, |s| {
@@ -403,6 +420,7 @@ async fn run_process(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) -> Exit {
             r = ctrl.changed() => {
                 let c = r.ok().map(|_| *ctrl.borrow_and_update());
                 slot.set_state(rt, ServiceState::Stopping);
+                stop_container(slot).await;
                 terminate(&mut child, slot.def.stop_timeout).await;
                 slot.update(rt, |s| s.pid = None);
                 return match c { Some(c) if c.run => Exit::RestartRequested, _ => Exit::StopRequested };
@@ -412,6 +430,7 @@ async fn run_process(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) -> Exit {
                 let Some(reason) = slot.kill_reason.lock().unwrap().take() else { continue };
                 rt.logs.system(name, format!("{reason}; stopping"));
                 slot.set_state(rt, ServiceState::Stopping);
+                stop_container(slot).await;
                 terminate(&mut child, slot.def.stop_timeout).await;
                 slot.update(rt, |s| { s.pid = None; s.exit_code = None; });
                 return Exit::Killed(reason);
@@ -421,6 +440,34 @@ async fn run_process(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) -> Exit {
                 health_transition(rt, slot, result, &mut ready, &mut failures, started);
             }
         }
+    }
+}
+
+/// `<engine> stop` – the engine client does not always forward signals (Windows), and killing
+/// the client would leave the container running.
+async fn stop_container(slot: &Slot) {
+    let Some(c) = &slot.def.container else { return };
+    let secs = slot.def.stop_timeout.as_secs().max(1).to_string();
+    let mut cmd = tokio::process::Command::new(&c.engine);
+    cmd.args(["stop", "-t", &secs, &c.name])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
+    let wait = slot.def.stop_timeout + Duration::from_secs(10);
+    if let Ok(mut child) = cmd.spawn() {
+        let _ = tokio::time::timeout(wait, child.wait()).await;
+    }
+}
+
+/// `<engine> rm -f` – best effort, errors (no such container) are expected.
+async fn remove_container(c: &crate::plan::ContainerDef) {
+    let mut cmd = tokio::process::Command::new(&c.engine);
+    cmd.args(["rm", "-f", &c.name]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
+    if let Ok(mut child) = cmd.spawn() {
+        let _ = tokio::time::timeout(Duration::from_secs(30), child.wait()).await;
     }
 }
 

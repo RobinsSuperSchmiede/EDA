@@ -62,6 +62,22 @@ pub struct ServiceDef {
     pub background: BackgroundPolicy,
     /// Resource limits for the process tree (`None` or empty: unlimited).
     pub limits: Option<openshell_config::LimitsConfig>,
+    /// `services[].isolation` (`none` for containers, the frontend and external services).
+    pub isolation: openshell_config::IsolationLevel,
+    /// Extra writable directories for `isolation: sandbox` (absolute).
+    pub sandbox_write: Vec<PathBuf>,
+    pub network: openshell_config::NetworkPolicy,
+    /// Set when the service runs in a container: how to stop and remove it.
+    pub container: Option<ContainerDef>,
+}
+
+/// A service started as `<engine> run … <image>`.
+#[derive(Debug, Clone)]
+pub struct ContainerDef {
+    /// Resolved `podman` / `docker` program.
+    pub engine: PathBuf,
+    /// Container name (`openshell-<app>-<service>`), used to stop and remove it.
+    pub name: String,
 }
 
 impl ServiceDef {
@@ -90,6 +106,103 @@ impl ServiceDef {
 }
 
 /// Resolved plan for a project in a mode on the desktop, in startup order (frontend last).
+/// The container engine to use: the configured one, else Podman if installed, else Docker.
+pub fn container_engine(pref: openshell_config::ContainerEngine) -> PathBuf {
+    use openshell_config::ContainerEngine as E;
+    let find = |n: &str| which::which(n).ok();
+    match pref {
+        E::Podman => find("podman").unwrap_or_else(|| "podman".into()),
+        E::Docker => find("docker").unwrap_or_else(|| "docker".into()),
+        E::Auto => find("podman").or_else(|| find("docker")).unwrap_or_else(|| "docker".into()),
+    }
+}
+
+/// `openshell-<app>-<service>` with only `[a-z0-9-]`.
+pub fn container_name(app: &str, service: &str) -> String {
+    let slug: String = app
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .split('-')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    format!("openshell-{}-{service}", if slug.is_empty() { "app" } else { &slug })
+}
+
+/// `<engine> run …` up to and including the image.
+#[allow(clippy::too_many_arguments)]
+fn container_command(
+    app: &str,
+    service: &str,
+    c: &openshell_config::ContainerConfig,
+    own: Option<u16>,
+    env: &BTreeMap<String, String>,
+    limits: Option<&openshell_config::LimitsConfig>,
+    root: &std::path::Path,
+    resolve: impl Fn(&str) -> Result<String>,
+) -> Result<(ContainerDef, Vec<String>)> {
+    let engine = container_engine(c.engine);
+    let name = container_name(app, service);
+    let mut a: Vec<String> = vec![
+        engine.display().to_string(),
+        "run".into(),
+        "--rm".into(),
+        "--init".into(),
+        "--name".into(),
+        name.clone(),
+        "--label".into(),
+        format!("openshell.app={app}"),
+        "--label".into(),
+        format!("openshell.service={service}"),
+        format!("--pull={}", c.pull.as_str()),
+        "--add-host=host.docker.internal:host-gateway".into(),
+    ];
+    if let (Some(cp), Some(hp)) = (c.port, own) {
+        a.extend(["-p".into(), format!("127.0.0.1:{hp}:{cp}")]);
+    }
+    // values come from the engine client's environment (set by the supervisor), so secrets do
+    // not appear in the process list
+    for k in env.keys() {
+        a.extend(["-e".into(), k.clone()]);
+    }
+    for v in &c.volumes {
+        let v = resolve(v)?;
+        // host part ends at the `:` before the container path (`/…`); keep drive letters
+        let split = v.match_indices(":/").map(|(i, _)| i).find(|i| *i > 1).unwrap_or(0);
+        let (host, rest) = if split > 0 {
+            (v[..split].to_string(), v[split..].to_string())
+        } else {
+            (v.clone(), String::new())
+        };
+        let named = !host.contains(['/', '\\']) && !host.starts_with('.');
+        let host = if named || std::path::Path::new(&host).is_absolute() {
+            host
+        } else {
+            root.join(&host).display().to_string()
+        };
+        a.extend(["-v".into(), format!("{host}{rest}")]);
+    }
+    if let Some(l) = limits {
+        if let Some(mb) = l.memory_mb {
+            a.push(format!("--memory={mb}m"));
+            a.push(format!("--memory-swap={mb}m"));
+        }
+        if let Some(pct) = l.cpu_percent {
+            a.push(format!("--cpus={:.2}", pct as f64 / 100.0));
+        }
+        if let Some(n) = l.processes {
+            a.push(format!("--pids-limit={n}"));
+        }
+    }
+    for x in &c.args {
+        a.push(resolve(x)?);
+    }
+    a.push(resolve(&c.image)?);
+    Ok((ContainerDef { engine, name }, a))
+}
+
 pub fn build_plan(project: &Project, mode: Mode) -> Result<Vec<ServiceDef>> {
     build_plan_for(project, mode, Platform::Desktop)
 }
@@ -256,8 +369,41 @@ pub fn build_plan_for(project: &Project, mode: Mode, platform: Platform) -> Resu
             env.entry("PORT".into()).or_insert_with(|| p.to_string());
         }
         let url = urls.get(&s.name).cloned();
+        let mut container = None;
+        if s.container.is_some() {
+            // inside the container, the program listens on the container port and reaches the
+            // host's services through the engine's host alias
+            for v in env.values_mut() {
+                *v = v
+                    .replace("://127.0.0.1:", "://host.docker.internal:")
+                    .replace("://localhost:", "://host.docker.internal:");
+            }
+            if let Some(cp) = s.container.as_ref().and_then(|c| c.port) {
+                env.insert("PORT".into(), cp.to_string());
+            }
+        }
+        let mut limits = s.limits.clone().filter(|l| !l.is_empty() && !s.external);
         let kind = if s.external {
             DefKind::External
+        } else if let Some(c) = &s.container {
+            let (def, argv) =
+                container_command(&cfg.app.name, &s.name, c, own, &env, limits.as_ref(), &root, |text| {
+                    resolve(own, text, &what("container"))
+                })?;
+            let mut argv = argv;
+            if let Some(cmd) = &s.command {
+                match resolve_cmd(own, cmd, &what("command"))? {
+                    CommandSpec::Shell(line) => argv.extend(["sh".into(), "-c".into(), line]),
+                    CommandSpec::Argv(v) => argv.extend(v),
+                }
+            }
+            for a in &s.args {
+                argv.push(resolve(own, a, &what("args"))?);
+            }
+            container = Some(def);
+            // the engine enforces the limits inside the container
+            limits = None;
+            DefKind::Process { command: CommandSpec::Argv(argv), args: vec![] }
         } else {
             DefKind::Process {
                 command: resolve_cmd(own, s.command.as_ref().expect("validated"), &what("command"))?,
@@ -310,7 +456,19 @@ pub fn build_plan_for(project: &Project, mode: Mode, platform: Platform) -> Resu
             cwd,
             is_frontend: false,
             background: s.background.unwrap_or_default(),
-            limits: s.limits.clone().filter(|l| !l.is_empty() && !s.external),
+            limits,
+            isolation: if s.external || container.is_some() {
+                Default::default()
+            } else {
+                s.isolation.unwrap_or_default()
+            },
+            sandbox_write: s
+                .sandbox
+                .as_ref()
+                .map(|sb| sb.write.iter().map(|w| root.join(w)).collect())
+                .unwrap_or_default(),
+            network: s.sandbox.as_ref().map(|sb| sb.network).unwrap_or_default(),
+            container,
         });
     }
 
@@ -373,6 +531,10 @@ pub fn build_plan_for(project: &Project, mode: Mode, platform: Platform) -> Resu
             is_frontend: true,
             background: BackgroundPolicy::Keep,
             limits: None,
+            isolation: Default::default(),
+            sandbox_write: vec![],
+            network: Default::default(),
+            container: None,
         });
     }
     Ok(defs)

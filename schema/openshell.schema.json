@@ -83,6 +83,13 @@
       },
       "default": []
     },
+    "plugins": {
+      "description": "Shell plugins: programs speaking MCP over stdio (any MCP server works). Their tools become\napp functions (`<plugin>_<tool>`) for agents, the SDK and paired devices – with the\nplugin's permission scope, approvals and audit – and they can receive runtime events.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PluginConfig"
+      }
+    },
     "tasks": {
       "description": "Named, pre-declared commands (e.g. `test`, `lint`, `migrate`).",
       "type": "object",
@@ -148,6 +155,13 @@
             "string",
             "null"
           ]
+        },
+        "url_schemes": {
+          "description": "URL schemes that open this app (deep links), e.g. `[\"myapp\"]` for `myapp://item/42`.\nInstalled apps register them with the system; the frontend receives the link through\n`OpenShell.onDeepLink`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false,
@@ -709,6 +723,39 @@
               "type": "null"
             }
           ]
+        },
+        "isolation": {
+          "description": "How strongly the service is separated from the user's system: `none` (default),\n`process` (clean environment, private temp directory, no privilege gain, no core dumps;\nWindows: no clipboard or desktop access) or `sandbox` (`process` plus: writes only to the\napp's data directory, its temp directory and `sandbox.write`, network per\n`sandbox.network`). `platform.isolation` in `/v1/status` shows what this platform\nenforces; a `sandbox` service does not start where the sandbox is unavailable.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsolationLevel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sandbox": {
+          "description": "Options for `isolation: sandbox`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SandboxConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "container": {
+          "description": "Run the service in a container (Podman or Docker) instead of as a native process – for\nsoftware that really needs one. `command` (optional) becomes the container's command.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContainerConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -919,6 +966,103 @@
       },
       "additionalProperties": false
     },
+    "IsolationLevel": {
+      "description": "Isolation level of a service.",
+      "type": "string",
+      "enum": [
+        "none",
+        "process",
+        "sandbox"
+      ]
+    },
+    "SandboxConfig": {
+      "description": "What a sandboxed service may do besides reading files.",
+      "type": "object",
+      "properties": {
+        "write": {
+          "description": "Extra directories the service may write to (relative to the project), e.g. `[\"data\"]`.\nAlways writable: the app's data directory and the service's temp directory.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "network": {
+          "description": "`all` (default), `local` (TCP only to this app's own service ports; Linux and macOS)\nor `none` (no outgoing TCP; the service may still listen on its port).",
+          "$ref": "#/$defs/NetworkPolicy"
+        }
+      },
+      "additionalProperties": false
+    },
+    "NetworkPolicy": {
+      "type": "string",
+      "enum": [
+        "all",
+        "local",
+        "none"
+      ]
+    },
+    "ContainerConfig": {
+      "description": "A service that runs in a container.",
+      "type": "object",
+      "properties": {
+        "image": {
+          "description": "Image, e.g. `postgres:17` or `ghcr.io/org/tool:1.2`.",
+          "type": "string"
+        },
+        "port": {
+          "description": "Port the program listens on inside the container; published on `127.0.0.1:<port>`\n(the service's `port`, which may be `auto`).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "engine": {
+          "description": "`auto` (default: Podman if installed, else Docker), `podman` or `docker`.",
+          "$ref": "#/$defs/ContainerEngine"
+        },
+        "volumes": {
+          "description": "Volumes `host:container[:ro]`; relative host paths are relative to the project.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "args": {
+          "description": "Extra arguments for `run`, placed before the image (e.g. `[\"--shm-size\", \"256m\"]`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pull": {
+          "description": "`missing` (default): pull when the image is not present; `always`; `never`.",
+          "$ref": "#/$defs/PullPolicy"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "image"
+      ]
+    },
+    "ContainerEngine": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "podman",
+        "docker"
+      ]
+    },
+    "PullPolicy": {
+      "type": "string",
+      "enum": [
+        "missing",
+        "always",
+        "never"
+      ]
+    },
     "RuntimeConfig": {
       "type": "object",
       "properties": {
@@ -1016,6 +1160,10 @@
           "items": {
             "$ref": "#/$defs/ExposeConfig"
           }
+        },
+        "security": {
+          "description": "`post-quantum` (default): TLS 1.3 with the hybrid X25519MLKEM768 key exchange only,\n256-bit ciphers, and clients authenticate with a proof bound to the TLS channel\n(`openshell remote connect` / `tunnel`) instead of sending the token. Raw `tcp`\nexposure is not allowed (use `tunnel`). `compatible`: TLS optional, classical key\nexchange accepted, bearer tokens accepted.",
+          "$ref": "#/$defs/RemoteSecurity"
         }
       },
       "additionalProperties": false
@@ -1053,8 +1201,11 @@
       "type": "object",
       "properties": {
         "enabled": {
-          "type": "boolean",
-          "default": false
+          "description": "Default: on with `security: post-quantum` (which requires it), off with `compatible`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "cert": {
           "description": "PEM certificate chain (relative to the project).",
@@ -1082,14 +1233,15 @@
           "type": "string"
         },
         "port": {
-          "description": "Port other devices connect to.",
+          "description": "Port other devices connect to (`http` and `tcp`; not used by `tunnel`).",
           "type": "integer",
           "format": "uint16",
           "minimum": 0,
-          "maximum": 65535
+          "maximum": 65535,
+          "default": 0
         },
         "protocol": {
-          "description": "`http` (websites and APIs; token login, TLS) or `tcp` (any protocol, e.g. a database;\nprotected by the address allowlist only).",
+          "description": "`http` (websites and APIs; token login, TLS), `tunnel` (any protocol, e.g. a database,\nthrough the gateway's encrypted connection: `openshell remote tunnel`) or `tcp` (any\nprotocol on its own port, unencrypted, protected by the address allowlist only).",
           "$ref": "#/$defs/ExposeProtocol",
           "default": "http"
         },
@@ -1117,15 +1269,27 @@
       },
       "additionalProperties": false,
       "required": [
-        "service",
-        "port"
+        "service"
       ]
     },
     "ExposeProtocol": {
-      "type": "string",
-      "enum": [
-        "http",
-        "tcp"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "http"
+          ]
+        },
+        {
+          "description": "Raw TCP on its own port, unencrypted (not allowed with `security: post-quantum`).",
+          "type": "string",
+          "const": "tcp"
+        },
+        {
+          "description": "Raw TCP carried through the gateway's TLS connection (`openshell remote tunnel`):\nencrypted, post-quantum, authenticated per connection; no own port.",
+          "type": "string",
+          "const": "tunnel"
+        }
       ]
     },
     "ExposeAuth": {
@@ -1133,6 +1297,14 @@
       "enum": [
         "token",
         "none"
+      ]
+    },
+    "RemoteSecurity": {
+      "description": "Security level of the remote gateway.",
+      "type": "string",
+      "enum": [
+        "post-quantum",
+        "compatible"
       ]
     },
     "AgentsConfig": {
@@ -1443,6 +1615,70 @@
         "command"
       ]
     },
+    "PluginConfig": {
+      "description": "A shell plugin (an MCP server on stdio).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Name (`[a-z0-9_]`); its tools appear as `<name>_<tool>`.",
+          "type": "string"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "command": {
+          "description": "Command that starts the plugin, e.g. `node plugins/jira.js` or `[\"uvx\", \"mcp-server-git\"]`.",
+          "$ref": "#/$defs/CommandSpec"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "cwd": {
+          "description": "Working directory (relative to the project; default: the project root).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permission": {
+          "description": "Scope an agent needs for the plugin's tools (default `actions`).",
+          "$ref": "#/$defs/Permission",
+          "default": "actions"
+        },
+        "events": {
+          "description": "Send runtime events (service states, file changes) as `notifications/openshell/event`.",
+          "type": "boolean",
+          "default": false
+        },
+        "tools": {
+          "description": "Only these tools of the plugin (default: all).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "command"
+      ]
+    },
     "TaskSpec": {
       "description": "A task: a shell string / argv, or a detailed object.",
       "anyOf": [
@@ -1557,6 +1793,17 @@
             "string",
             "null"
           ]
+        },
+        "trusted_keys": {
+          "description": "Public keys (`osk1:…` from `openshell keys generate`) whose signatures this app accepts\nfor its updates. Signatures are hybrid ML-DSA-65 + Ed25519 (post-quantum).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "auto_update": {
+          "description": "`notify` (default): report new versions; `install`: download signed bundle updates,\nverify them against `trusted_keys` and install them at the next start; `off`.",
+          "$ref": "#/$defs/AutoUpdate"
         }
       },
       "additionalProperties": false
@@ -1642,6 +1889,14 @@
       "additionalProperties": false,
       "required": [
         "signing_identity"
+      ]
+    },
+    "AutoUpdate": {
+      "type": "string",
+      "enum": [
+        "off",
+        "notify",
+        "install"
       ]
     },
     "DatabaseConfig": {

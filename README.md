@@ -242,6 +242,13 @@ ui_snapshot`, …) and the packaging steps on its own. See [docs/ai/README.md](d
   CPU/memory per process tree, resource limits per service (memory, CPU, process count), process-tree cleanup
   (Windows job objects, Unix process groups), external services. Like Docker Compose, but native processes: no
   daemon, no VM, no images.
+- **Isolation without a VM** – per service `isolation: process | sandbox` (Landlock, `sandbox-exec`, Windows low
+  integrity), hard limits through job objects and cgroup v2, and a container backend (Podman/Docker) for the one
+  service that really needs it.
+- **Post-quantum by default** – remote access over TLS 1.3 with the hybrid `X25519MLKEM768` key exchange and
+  channel-bound mutual authentication; bundles and updates signed with ML-DSA-65 + Ed25519 (`openshell pull` /
+  `push`, automatic updates).
+- **Extensible** – any MCP server becomes a shell plugin; deep links (`myapp://…`) open the app.
 - **Reproducible runtimes** – Python, Node.js or a JRE bundled into the app, pinned with checksums in
   `openshell.lock`; `requires` checks the versions an app needs.
 - **Frontend manager** – dev servers with HMR, production builds served by OpenShell with `/api` reverse proxy,

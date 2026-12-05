@@ -234,6 +234,12 @@
 
   // ----------------------------------------------------------------- methods
   var METHODS = {
+    // a deep link opened the app (`myapp://…`): the SDK's `onDeepLink` listens for this
+    deep_link: function (p) {
+      window.__OPENSHELL_DEEPLINK__ = p.url;
+      window.dispatchEvent(new CustomEvent("openshell:deeplink", { detail: { url: p.url } }));
+      return { delivered: true };
+    },
     snapshot: function (p) {
       var root = p.selector ? document.querySelector(p.selector) : document.body;
       if (!root) throw new Error("no element matches selector " + p.selector);

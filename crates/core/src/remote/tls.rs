@@ -48,9 +48,18 @@ pub fn load(project: &Project, hosts: &[String]) -> Result<Tls> {
     let fingerprint = colon_hex(&sha256_hex(leaf.as_ref()));
     let key = PrivateKeyDer::from_pem_file(&key_path)
         .with_context(|| format!("cannot read the private key {}", key_path.display()))?;
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut config = rustls::ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()?
+    let post_quantum_only = project.config.runtime.remote.post_quantum();
+    let builder = if post_quantum_only {
+        rustls::ServerConfig::builder_with_provider(Arc::new(crate::pq::tls_provider(true)))
+            .with_protocol_versions(crate::pq::TLS13_ONLY)?
+    } else {
+        // compatible: the hybrid group first, classical groups and TLS 1.2 for older clients
+        let mut provider = rustls::crypto::ring::default_provider();
+        provider.kx_groups.insert(0, crate::pq::X25519MLKEM768);
+        rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()?
+    };
+    let mut config = builder
         .with_no_client_auth()
         .with_single_cert(certs, key)
         .context("certificate and key do not match")?;

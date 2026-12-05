@@ -78,7 +78,7 @@ impl Devices {
         if !valid_device_name(name) {
             bail!("`{name}` is not a valid device name (letters, digits, `-`, `_`, `.`)");
         }
-        let token = format!("osd_{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+        let token = crate::pq::new_token("osd_");
         let mut list = self.list.write().unwrap();
         list.retain(|d| d.name != name);
         list.push(Device {
@@ -128,6 +128,28 @@ impl Devices {
         let d = list.iter_mut().find(|d| super::same_token(&d.token_sha256, &hash))?;
         d.last_seen = Some(Utc::now());
         Some((d.name.clone(), d.scopes.clone()))
+    }
+
+    /// The device whose channel key (SHA-256 of its token) satisfies `check`, with its scopes
+    /// and key (updates `last_seen` in memory).
+    pub fn verify_key(
+        &self,
+        check: impl Fn(&[u8; 32]) -> bool,
+    ) -> Option<(String, Vec<Permission>, [u8; 32])> {
+        let mut list = self.list.write().unwrap();
+        let mut found = None;
+        // check every device so the time taken does not reveal which one matched
+        for d in list.iter_mut() {
+            let Some(key) = crate::pq::unhex(&d.token_sha256).and_then(|k| <[u8; 32]>::try_from(k).ok())
+            else {
+                continue;
+            };
+            if check(&key) && found.is_none() {
+                d.last_seen = Some(Utc::now());
+                found = Some((d.name.clone(), d.scopes.clone(), key));
+            }
+        }
+        found
     }
 }
 

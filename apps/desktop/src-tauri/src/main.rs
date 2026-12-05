@@ -357,6 +357,8 @@ struct Args {
     headless: bool,
     mcp: bool,
     profile: Option<McpProfile>,
+    /// A deep link (`myapp://…`) the system started the app with.
+    link: Option<String>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -382,6 +384,7 @@ fn parse_args() -> Result<Args, String> {
                 );
                 std::process::exit(0);
             }
+            other if other.contains("://") => args.link = Some(other.to_string()),
             other if other.starts_with('-') => return Err(format!("unknown argument `{other}`")),
             other => args.project = Some(PathBuf::from(other)),
         }
@@ -394,6 +397,10 @@ fn parse_args() -> Result<Args, String> {
 /// directory. Installed apps keep their state in a per-user directory.
 fn resolve_project(args: &Args) -> Result<(Project, bool), String> {
     if let Some(p) = &args.project {
+        // an installed app bundle with a verified update waiting: install it before starting
+        if let Err(e) = openshell_core::distribute::apply_pending(std::path::Path::new(p)) {
+            tracing::warn!("the downloaded update was not installed: {e:#}");
+        }
         return Project::load(p).map(|p| (p, false)).map_err(|e| e.to_string());
     }
     if let Ok(p) = std::env::var("OPENSHELL_PROJECT") {
@@ -448,13 +455,17 @@ fn default_mode(args: &Args) -> Mode {
 
 /// Another instance of this app is running: hand over or stop it.
 /// Returns `true` if this process should exit (a desktop instance was focused).
-fn handle_running_instance(project: &Project) -> bool {
+fn handle_running_instance(project: &Project, link: Option<&str>) -> bool {
     tauri::async_runtime::block_on(async {
         let Ok(client) = ControlClient::connect(&project.state_dir()).await else {
             return false;
         };
         if client.info.host == "desktop" {
             let _ = client.post("/v1/tools/window_control", &json!({ "action": "focus" })).await;
+            if let Some(url) = link {
+                // hand the deep link to the running window
+                let _ = client.post("/v1/deep-link", &json!({ "url": url })).await;
+            }
             return true;
         }
         // a headless instance (e.g. started for an agent): replace it with the window
@@ -486,7 +497,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
     };
-    if handle_running_instance(&project) {
+    let link = args.as_ref().ok().and_then(|a| a.link.clone());
+    if handle_running_instance(&project, link.as_deref()) {
         std::process::exit(0);
     }
     let mode = args.as_ref().map(default_mode).unwrap_or(Mode::Production);
@@ -519,6 +531,25 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
     };
+    // deep links: installed apps register their URL schemes; a link from the start is kept for
+    // the frontend (`OpenShell.deepLink()`)
+    if packaged && !cfg.app.url_schemes.is_empty() {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Err(e) = openshell_core::deeplink::register(
+                &exe,
+                &cfg.app.name,
+                &cfg.identifier(),
+                &cfg.app.url_schemes,
+            ) {
+                tracing::warn!("cannot register the URL schemes: {e:#}");
+            }
+        }
+    }
+    if let Some(url) = &link {
+        if let Err(e) = tauri::async_runtime::block_on(shell.open_deep_link(url)) {
+            tracing::warn!("deep link ignored: {e:#}");
+        }
+    }
 
     let w = &cfg.window;
     builder = builder
@@ -701,6 +732,10 @@ fn run_headless(args: &Args) -> ! {
 }
 
 fn main() {
+    // sandbox launcher role (Windows: start a service at low integrity level)
+    if let Some(code) = openshell_core::runtime::isolate::helper_main() {
+        std::process::exit(code);
+    }
     let filter = std::env::var("OPENSHELL_LOG").unwrap_or_else(|_| "warn".into());
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::new(filter))

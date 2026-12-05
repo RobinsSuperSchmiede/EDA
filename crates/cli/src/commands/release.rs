@@ -71,6 +71,22 @@ pub fn manifest(dir: &Path, files: &Path, base_url: Option<String>) -> Result<()
 }
 
 pub async fn install(file: &Path, start: bool) -> Result<()> {
+    // a signature next to the file: the bundle must match it; say whether the signer is trusted
+    let sig = openshell_core::sign::sig_path(file);
+    if sig.is_file() {
+        let sig = openshell_core::sign::read_sig(&sig)?;
+        let key = openshell_core::pq::PublicKey::parse(&sig.key)?;
+        openshell_core::sign::verify_bundle(file, &sig, std::slice::from_ref(&key))?;
+        if openshell_core::sign::trusted_public_keys().contains(&key) {
+            output::ok(&format!("signature valid, signed by trusted key {}", key.id()));
+        } else {
+            output::warn(&format!(
+                "signature valid, but key {} is not trusted (openshell trust add {})",
+                key.id(),
+                sig.key
+            ));
+        }
+    }
     let apps = bundle::apps_dir();
     let (m, dir) =
         bundle::install(file, &apps).with_context(|| format!("cannot install {}", file.display()))?;
@@ -98,7 +114,10 @@ pub fn apps() -> Result<()> {
     Ok(())
 }
 
-pub async fn update(dir: &Path) -> Result<()> {
+pub async fn update(dir: &Path, install: bool) -> Result<()> {
+    if install {
+        return super::distribute::update_install(dir).await;
+    }
     let project = load_project(dir)?;
     let Some(url) = project.config.package.update_url.clone() else {
         bail!("no `package.update_url` in openshell.json – point it at the downloads.json of your latest release");

@@ -68,11 +68,14 @@ and fat LTO.
 - ✅ Code signing settings (`package.signing`: Windows thumbprint / sign command, macOS identity + notarisation)
 - ✅ Portable app bundles (`.osapp`), `openshell install`, release workflow for every platform with
   `downloads.json` and a download page (`openshell release`)
-- 🚧 Updates: update check (`package.update_url`, `GET /v1/update`, `openshell update`); automatic install ⏳
+- ✅ Updates: update check (`package.update_url`, `GET /v1/update`, `openshell update`); automatic install of
+  signed bundles (`package.auto_update: install`, `trusted_keys`, applied at the next start); ⏳ silent install of
+  native installers
 - ✅ Bundled runtimes: Python, Node.js, Java JRE downloaded into the app (`runtimes`, `openshell runtime`),
   version requirements (`requires`) checked by `openshell doctor` and at start
 - ✅ Template end-to-end tests on Windows, macOS and Linux in CI
-- ⏳ Deep links (single instance is done, see above)
+- ✅ Deep links (`app.url_schemes`): registration per platform, hand-over to the running instance, SDK
+  `onDeepLink`
 
 ## Phase 5 – Agent Interaction Layer 🚧
 - ✅ Tool catalogue (32 built-in tools), HTTP/JSON API, MCP over stdio and Streamable HTTP
@@ -94,6 +97,9 @@ and fat LTO.
 - ✅ Remote gateway (`runtime.remote`): app profile over MCP for other devices, pairing token, `openshell remote`
 - ✅ Remote security: per-device tokens with QR pairing, IP/CIDR allowlist, rate limit + lockout, TLS (self-signed
   with pinned fingerprint or own certificate), opt-in exposure of services (HTTP with token login, raw TCP), audit
+- ✅ Post-quantum remote access (default): TLS 1.3 with `X25519MLKEM768` only, 256-bit ciphers, channel-bound
+  mutual authentication (HMAC over TLS exporter), `openshell remote connect | tunnel | check`; ⏳ ML-DSA
+  certificates once TLS stacks support them
 - ✅ Termux: `TermuxAdapter` (toolchains from `pkg`, wake lock, install hints), Android CLI in releases
 - 🚧 Android app: Kotlin host + JNI bridge (`apps/android`, `crates/android`), foreground service (`specialUse`),
   notification, app manager for `.osapp` bundles, AAB build for the Play Store in CI; not yet verified on a device
@@ -104,7 +110,8 @@ and fat LTO.
 
 ## Phase 7 – Ecosystem ⏳
 - 🚧 SDK (`@openshell/sdk`) – runtime, window, notifications, agent actions; publish to npm
-- ⏳ Extension system (shell plugins)
+- ✅ Extension system: shell plugins are MCP servers on stdio (`plugins[]`), tools as app functions, runtime events;
+  ⏳ plugin registry, UI contributions (panels, menus)
 - ⏳ More templates (Next.js, FastAPI with venv, Django, Rails, .NET)
 - ✅ Website: landing page, pages for users, teams, developers and AI agents, download page, searchable documentation
   (`website/`, `scripts/build-website.py`); ⏳ publish it (GitHub Pages or similar)
@@ -140,23 +147,29 @@ Already covered: declarative multi-service config, dependency order, health chec
 
 - ✅ **Resource limits** per service (`limits`: `memory_mb`, `cpu_percent`, `processes`): Windows job object per
   service (CPU rate, process count), watchdog for memory everywhere and process count on Unix; `platform.limits`
-  reports the enforcement. ⏳ CPU limits on Linux (cgroups v2 where delegated).
+  reports the enforcement. ✅ Linux: cgroup v2 (delegated cgroup or `systemd-run --scope`) for CPU, memory and
+  processes.
 - ✅ **Reproducibility**: `openshell.lock` pins runtime versions, URLs and SHA-256 per platform;
   `openshell runtime install --locked` for CI, `--update` to upgrade, `openshell doctor` reports drift.
   ⏳ Pin dependency installs (`requirements.txt`, `package-lock.json`) as well.
 - ✅ **Compose-style CLI**: `up`, `down`, `ps` aliases and `exec <service> -- <cmd>` with the service's environment.
-- ⏳ **Isolation levels** (`isolation: none | process | sandbox`, default `none`): Linux namespaces + Landlock/seccomp,
-  Windows restricted token / AppContainer, macOS sandbox profile; filesystem and network allow-lists per service.
-- ⏳ **Distribution**: `openshell pull <url>` / `push` for signed `.osapp` bundles (hash-addressed, optional OCI
-  registry as transport), delta updates, automatic update install.
-- ⏳ **Container backend as escape hatch**: `runner: "container"` runs a single service through Podman/Docker when it
-  is installed – for software that really needs a container – without making containers a core dependency.
+- ✅ **Isolation levels** (`isolation: none | process | sandbox`): clean environment, private temp; Linux Landlock
+  (files, TCP ports), macOS `sandbox-exec`, Windows low integrity + job UI restrictions. ⏳ Linux namespaces and
+  seccomp, Windows AppContainer, network restrictions on Windows.
+- ✅ **Distribution**: `openshell pull` / `push` for signed `.osapp` bundles (ML-DSA-65 + Ed25519, content-addressed
+  store, feeds with `downloads.json`), automatic update install. ⏳ OCI registry as transport, delta updates,
+  `push --device` to a paired phone.
+- ✅ **Container backend as escape hatch**: `container: { image, … }` runs a single service through Podman/Docker,
+  limits mapped to the engine – without making containers a core dependency.
 - ⏳ **Networking**: private loopback ports per service, only the frontend and explicit `expose` entries reachable from
   outside, service names as hostnames.
 
 ## Suggested order
 1. ✅ **Done in 0.3.0:** benchmark script, idle CPU and metrics sampling, release profile, resource limits,
    `openshell.lock`, compose-style CLI.
-2. **Next:** events instead of polling, finish open Phase 3/4 items (`cargo install` / npm wrapper, automatic
-   updates, deep links), verify the Android app on a device, CPU limits on Linux.
-3. **Later:** isolation levels, bundle distribution, container backend, extension system, shared runtime cache.
+2. ✅ **Done after 0.3.0:** post-quantum remote access, isolation levels, Linux cgroup limits, container backend,
+   signed bundles with `pull`/`push`, automatic updates, deep links, shell plugins.
+3. **Next:** verify the Android app on a real device, events instead of polling, `cargo install` / npm wrapper,
+   networking (private ports, service names as hostnames).
+4. **Later:** namespaces/seccomp and AppContainer, OCI transport and delta updates, plugin UI contributions,
+   shared runtime cache.

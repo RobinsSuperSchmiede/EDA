@@ -87,6 +87,11 @@ pub struct Config {
     /// Functions the application exposes to agents.
     #[serde(default)]
     pub capabilities: Vec<CapabilityConfig>,
+    /// Shell plugins: programs speaking MCP over stdio (any MCP server works). Their tools become
+    /// app functions (`<plugin>_<tool>`) for agents, the SDK and paired devices – with the
+    /// plugin's permission scope, approvals and audit – and they can receive runtime events.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<PluginConfig>,
     /// Named, pre-declared commands (e.g. `test`, `lint`, `migrate`).
     #[serde(default)]
     pub tasks: BTreeMap<String, TaskSpec>,
@@ -161,6 +166,11 @@ pub struct AppConfig {
     /// Application icon (PNG, ideally 512x512) used for the window and installers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// URL schemes that open this app (deep links), e.g. `["myapp"]` for `myapp://item/42`.
+    /// Installed apps register them with the system; the frontend receives the link through
+    /// `OpenShell.onDeepLink`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub url_schemes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -488,6 +498,153 @@ pub struct ServiceConfig {
     /// How each limit is enforced depends on the platform (`platform.limits` in `/v1/status`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<LimitsConfig>,
+    /// How strongly the service is separated from the user's system: `none` (default),
+    /// `process` (clean environment, private temp directory, no privilege gain, no core dumps;
+    /// Windows: no clipboard or desktop access) or `sandbox` (`process` plus: writes only to the
+    /// app's data directory, its temp directory and `sandbox.write`, network per
+    /// `sandbox.network`). `platform.isolation` in `/v1/status` shows what this platform
+    /// enforces; a `sandbox` service does not start where the sandbox is unavailable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isolation: Option<IsolationLevel>,
+    /// Options for `isolation: sandbox`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<SandboxConfig>,
+    /// Run the service in a container (Podman or Docker) instead of as a native process – for
+    /// software that really needs one. `command` (optional) becomes the container's command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container: Option<ContainerConfig>,
+}
+
+/// A shell plugin (an MCP server on stdio).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PluginConfig {
+    /// Name (`[a-z0-9_]`); its tools appear as `<name>_<tool>`.
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Command that starts the plugin, e.g. `node plugins/jira.js` or `["uvx", "mcp-server-git"]`.
+    pub command: CommandSpec,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    /// Working directory (relative to the project; default: the project root).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// Scope an agent needs for the plugin's tools (default `actions`).
+    #[serde(default = "default_plugin_permission")]
+    pub permission: Permission,
+    /// Send runtime events (service states, file changes) as `notifications/openshell/event`.
+    #[serde(default)]
+    pub events: bool,
+    /// Only these tools of the plugin (default: all).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<String>>,
+}
+
+fn default_plugin_permission() -> Permission {
+    Permission::Actions
+}
+
+/// Isolation level of a service.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum IsolationLevel {
+    #[default]
+    None,
+    Process,
+    Sandbox,
+}
+
+/// What a sandboxed service may do besides reading files.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SandboxConfig {
+    /// Extra directories the service may write to (relative to the project), e.g. `["data"]`.
+    /// Always writable: the app's data directory and the service's temp directory.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub write: Vec<String>,
+    /// `all` (default), `local` (TCP only to this app's own service ports; Linux and macOS)
+    /// or `none` (no outgoing TCP; the service may still listen on its port).
+    #[serde(default, skip_serializing_if = "NetworkPolicy::is_default")]
+    pub network: NetworkPolicy,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum NetworkPolicy {
+    #[default]
+    All,
+    Local,
+    None,
+}
+
+impl NetworkPolicy {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A service that runs in a container.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ContainerConfig {
+    /// Image, e.g. `postgres:17` or `ghcr.io/org/tool:1.2`.
+    pub image: String,
+    /// Port the program listens on inside the container; published on `127.0.0.1:<port>`
+    /// (the service's `port`, which may be `auto`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    /// `auto` (default: Podman if installed, else Docker), `podman` or `docker`.
+    #[serde(default, skip_serializing_if = "ContainerEngine::is_default")]
+    pub engine: ContainerEngine,
+    /// Volumes `host:container[:ro]`; relative host paths are relative to the project.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub volumes: Vec<String>,
+    /// Extra arguments for `run`, placed before the image (e.g. `["--shm-size", "256m"]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    /// `missing` (default): pull when the image is not present; `always`; `never`.
+    #[serde(default, skip_serializing_if = "PullPolicy::is_default")]
+    pub pull: PullPolicy,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ContainerEngine {
+    #[default]
+    Auto,
+    Podman,
+    Docker,
+}
+
+impl ContainerEngine {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PullPolicy {
+    #[default]
+    Missing,
+    Always,
+    Never,
+}
+
+impl PullPolicy {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::Always => "always",
+            Self::Never => "never",
+        }
+    }
 }
 
 /// Resource limits for one service. Every limit applies to the whole process tree
@@ -546,6 +703,9 @@ impl ServiceConfig {
             background: None,
             stop_timeout_ms: None,
             limits: None,
+            isolation: None,
+            sandbox: None,
+            container: None,
             requires: BTreeMap::new(),
         }
     }
@@ -743,6 +903,28 @@ pub struct RemoteConfig {
     /// Services reachable from other devices on their own port (opt-in per service).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub expose: Vec<ExposeConfig>,
+    /// `post-quantum` (default): TLS 1.3 with the hybrid X25519MLKEM768 key exchange only,
+    /// 256-bit ciphers, and clients authenticate with a proof bound to the TLS channel
+    /// (`openshell remote connect` / `tunnel`) instead of sending the token. Raw `tcp`
+    /// exposure is not allowed (use `tunnel`). `compatible`: TLS optional, classical key
+    /// exchange accepted, bearer tokens accepted.
+    #[serde(default, skip_serializing_if = "RemoteSecurity::is_default")]
+    pub security: RemoteSecurity,
+}
+
+/// Security level of the remote gateway.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum RemoteSecurity {
+    #[default]
+    PostQuantum,
+    Compatible,
+}
+
+impl RemoteSecurity {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 impl Default for RemoteConfig {
@@ -756,6 +938,7 @@ impl Default for RemoteConfig {
             rate_limit: RateLimitConfig::default(),
             tls: TlsConfig::default(),
             expose: Vec::new(),
+            security: RemoteSecurity::default(),
         }
     }
 }
@@ -770,6 +953,19 @@ impl RemoteConfig {
             && self.rate_limit.is_default()
             && self.tls.is_disabled()
             && self.expose.is_empty()
+            && self.security.is_default()
+    }
+
+    /// Whether the gateway serves TLS: always with `security: post-quantum`, else `tls.enabled`.
+    pub fn tls_enabled(&self) -> bool {
+        match self.security {
+            RemoteSecurity::PostQuantum => self.tls.enabled != Some(false),
+            RemoteSecurity::Compatible => self.tls.enabled == Some(true),
+        }
+    }
+
+    pub fn post_quantum(&self) -> bool {
+        self.security == RemoteSecurity::PostQuantum
     }
 }
 
@@ -820,8 +1016,9 @@ fn default_block_minutes() -> u64 {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TlsConfig {
-    #[serde(default)]
-    pub enabled: bool,
+    /// Default: on with `security: post-quantum` (which requires it), off with `compatible`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
     /// PEM certificate chain (relative to the project).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cert: Option<String>,
@@ -842,10 +1039,12 @@ impl TlsConfig {
 pub struct ExposeConfig {
     /// Service name, or `frontend` for the app's frontend.
     pub service: String,
-    /// Port other devices connect to.
+    /// Port other devices connect to (`http` and `tcp`; not used by `tunnel`).
+    #[serde(default)]
     pub port: u16,
-    /// `http` (websites and APIs; token login, TLS) or `tcp` (any protocol, e.g. a database;
-    /// protected by the address allowlist only).
+    /// `http` (websites and APIs; token login, TLS), `tunnel` (any protocol, e.g. a database,
+    /// through the gateway's encrypted connection: `openshell remote tunnel`) or `tcp` (any
+    /// protocol on its own port, unencrypted, protected by the address allowlist only).
     #[serde(default)]
     pub protocol: ExposeProtocol,
     /// `token` (default for `http`): a pairing or device token is required – as
@@ -862,6 +1061,7 @@ impl ExposeConfig {
     pub fn effective_auth(&self) -> ExposeAuth {
         match self.protocol {
             ExposeProtocol::Tcp => ExposeAuth::None,
+            ExposeProtocol::Tunnel => ExposeAuth::Token,
             ExposeProtocol::Http => self.auth.unwrap_or(ExposeAuth::Token),
         }
     }
@@ -872,7 +1072,11 @@ impl ExposeConfig {
 pub enum ExposeProtocol {
     #[default]
     Http,
+    /// Raw TCP on its own port, unencrypted (not allowed with `security: post-quantum`).
     Tcp,
+    /// Raw TCP carried through the gateway's TLS connection (`openshell remote tunnel`):
+    /// encrypted, post-quantum, authenticated per connection; no own port.
+    Tunnel,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1200,13 +1404,21 @@ impl Config {
         Self {
             schema: None,
             version: crate::CONFIG_VERSION,
-            app: AppConfig { name: name.into(), id: None, version: None, description: None, icon: None },
+            app: AppConfig {
+                name: name.into(),
+                id: None,
+                version: None,
+                description: None,
+                icon: None,
+                url_schemes: vec![],
+            },
             window: WindowConfig::default(),
             frontend: None,
             services: vec![],
             runtime: RuntimeConfig::default(),
             agents: AgentsConfig::default(),
             capabilities: vec![],
+            plugins: vec![],
             tasks: BTreeMap::new(),
             package: PackageConfig::default(),
             databases: vec![],
@@ -1337,6 +1549,29 @@ pub struct PackageConfig {
     /// installed app compares versions and reports updates (`GET /v1/update`, `openshell update`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_url: Option<String>,
+    /// Public keys (`osk1:…` from `openshell keys generate`) whose signatures this app accepts
+    /// for its updates. Signatures are hybrid ML-DSA-65 + Ed25519 (post-quantum).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trusted_keys: Vec<String>,
+    /// `notify` (default): report new versions; `install`: download signed bundle updates,
+    /// verify them against `trusted_keys` and install them at the next start; `off`.
+    #[serde(default, skip_serializing_if = "AutoUpdate::is_default")]
+    pub auto_update: AutoUpdate,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum AutoUpdate {
+    Off,
+    #[default]
+    Notify,
+    Install,
+}
+
+impl AutoUpdate {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Code signing for `openshell package`.

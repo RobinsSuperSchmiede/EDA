@@ -30,6 +30,9 @@ pub struct Download {
     pub url: String,
     pub size: u64,
     pub sha256: String,
+    /// Post-quantum signature of a `.osapp` bundle (from `<file>.sig`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<crate::sign::BundleSignature>,
 }
 
 /// Platform, kind and architecture of a release file, from its name.
@@ -90,6 +93,7 @@ pub fn manifest(dir: &Path, app: &str, version: &str, base_url: &str) -> Result<
             file: name,
             size: bytes.len() as u64,
             sha256: crate::remote::sha256_hex(&bytes),
+            signature: crate::sign::read_sig(&crate::sign::sig_path(&path)).ok(),
         });
     }
     if downloads.is_empty() {

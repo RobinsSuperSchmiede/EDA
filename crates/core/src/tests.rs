@@ -472,7 +472,7 @@ async fn platform_and_lifecycle_in_the_control_api() {
 async fn remote_gateway_requires_the_pairing_token() {
     let port = openshell_runtime::process::free_port().unwrap();
     let extra = format!(
-        r#","runtime":{{"remote":{{"enabled":true,"bind":"127.0.0.1","port":{port}}}}},
+        r#","runtime":{{"remote":{{"enabled":true,"bind":"127.0.0.1","port":{port},"security":"compatible"}}}},
         "capabilities":[{{"name":"ping","description":"Answer pong","permission":"read","run":{{"command":"echo pong"}}}}]"#
     );
     let (dir, shell, client) = launch(&extra, Mode::Production).await;
@@ -589,7 +589,7 @@ async fn remote_devices_exposed_services_and_lockout() {
     let tcp_port = openshell_runtime::process::free_port().unwrap();
     let backend = hello_server("web").await;
     let extra = format!(
-        r#","runtime":{{"remote":{{"enabled":true,"bind":"127.0.0.1","port":{gw_port},
+        r#","runtime":{{"remote":{{"enabled":true,"bind":"127.0.0.1","port":{gw_port},"security":"compatible",
             "rate_limit":{{"max_failed_auth":3,"block_minutes":1}},
             "expose":[{{"service":"web","port":{http_port}}},
                       {{"service":"web","port":{tcp_port},"protocol":"tcp","allow":["127.0.0.1"]}}]}}}},
@@ -678,7 +678,7 @@ async fn remote_devices_exposed_services_and_lockout() {
 async fn remote_gateway_over_tls_with_shared_token_off() {
     let port = openshell_runtime::process::free_port().unwrap();
     let extra = format!(
-        r#","runtime":{{"remote":{{"enabled":true,"bind":"127.0.0.1","port":{port},"shared_token":false,"tls":{{"enabled":true}}}}}}"#
+        r#","runtime":{{"remote":{{"enabled":true,"bind":"127.0.0.1","port":{port},"shared_token":false,"security":"compatible","tls":{{"enabled":true}}}}}}"#
     );
     let (_dir, shell, client) = launch(&extra, Mode::Production).await;
     let remote = client.get("/v1/remote").await.unwrap();
@@ -702,6 +702,106 @@ async fn remote_gateway_over_tls_with_shared_token_off() {
     assert_eq!(r.status(), 200);
     // plain HTTP on the TLS port does not work
     assert!(reqwest::get(format!("http://127.0.0.1:{port}/v1/health")).await.is_err());
+    shell.shutdown().await;
+}
+
+#[tokio::test]
+async fn remote_gateway_is_post_quantum_by_default() {
+    use crate::remote::client::{self, Pairing, RemoteClient};
+    let port = openshell_runtime::process::free_port().unwrap();
+    let backend = hello_server("db").await;
+    let dir = tempfile::tempdir().unwrap();
+    let json = format!(
+        r#"{{"app":{{"name":"PQ App"}},
+            "services":[{{"name":"db","external":true,"url":"http://127.0.0.1:{backend}"}}],
+            "runtime":{{"remote":{{"enabled":true,"bind":"127.0.0.1","port":{port},
+                "expose":[{{"service":"db","protocol":"tunnel"}}]}}}},
+            "capabilities":[{{"name":"ping","description":"pong","permission":"read","run":{{"command":"echo pong"}}}}]}}"#
+    );
+    let config = with_agents(parse_json(&json).unwrap());
+    let issues = openshell_config::validate(&config);
+    assert!(issues.iter().all(|i| !i.is_error()), "{issues:?}");
+    let project = Project {
+        root: dir.path().to_path_buf(),
+        config_path: dir.path().join("openshell.json"),
+        config,
+        state_dir_override: None,
+    };
+    let shell = Shell::launch(project, Mode::Production, Arc::new(HeadlessHost::default())).await.unwrap();
+    shell.start();
+    let control = ControlClient::connect(&dir.path().join(".openshell")).await.unwrap();
+    let remote = control.get("/v1/remote").await.unwrap();
+    assert_eq!(remote["security"], "post-quantum");
+    assert_eq!(remote["channel_binding"], true);
+    let base = remote["urls"][0].as_str().unwrap().to_string();
+    assert!(base.starts_with("https://"), "TLS is on by default: {base}");
+
+    // a classical-only TLS client cannot even complete the handshake
+    let classical = reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap();
+    assert!(classical.get(format!("{base}/v1/health")).send().await.is_err());
+
+    let pair = control.post("/v1/remote/devices", &json!({ "name": "laptop" })).await.unwrap();
+    let uri = pair["pairing_uri"].as_str().unwrap().to_string();
+    assert!(uri.contains("&sec=pq"), "{uri}");
+    let pairing = Pairing::parse(&uri).unwrap();
+    assert!(pairing.token.starts_with("osd_") && pairing.token.len() == 68);
+    let rc = RemoteClient::new(pairing.clone(), false).unwrap();
+
+    // both sides authenticated, hybrid key exchange, 256-bit cipher
+    let report = client::check(&rc).await.unwrap();
+    assert_eq!(report["key_exchange"], "X25519MLKEM768", "{report}");
+    assert_eq!(report["post_quantum"], true);
+    assert_eq!(report["gateway_authenticated"], true);
+    let suite = report["cipher_suite"].as_str().unwrap();
+    assert!(suite.contains("AES_256") || suite.contains("CHACHA20"), "{suite}");
+
+    // MCP over the authenticated connection
+    let (mut conn, _) = rc.open().await.unwrap();
+    let r = conn
+        .request(
+            hyper::Method::POST,
+            "/mcp/app",
+            Some(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ping","arguments":{}}})),
+            &[],
+        )
+        .await
+        .unwrap();
+    assert!(r.json().unwrap().to_string().contains("pong"));
+    let health = conn.request(hyper::Method::GET, "/v1/health", None, &[]).await;
+    // health is public: the gateway sends no proof, so the client refuses to trust the answer
+    assert!(health.is_err());
+
+    // wrong token: refused; wrong fingerprint: no connection at all
+    let wrong = RemoteClient::new(Pairing { token: "osd_wrong".into(), ..pairing.clone() }, false).unwrap();
+    let err = wrong.open().await.err().unwrap().to_string();
+    assert!(err.contains("rejected the token"), "{err}");
+    let mut other_fp = pairing.clone();
+    other_fp.fingerprint = Some(["AA"; 32].join(":"));
+    assert!(RemoteClient::new(other_fp, false).unwrap().open().await.is_err());
+
+    // raw TCP through the tunnel
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let rc = Arc::new(rc);
+    let t = tokio::spawn(client::tunnel(rc.clone(), "db".into(), "127.0.0.1:0".parse().unwrap(), Some(tx)));
+    let addr = rx.await.unwrap();
+    {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s.write_all(
+            b"GET / HTTP/1.1
+Host: x
+
+",
+        )
+        .await
+        .unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).await.unwrap();
+        assert!(out.contains("hello from db"), "{out}");
+    }
+    t.abort();
+    let audit = control.get("/v1/audit?limit=50").await.unwrap();
+    assert!(audit.to_string().contains("tunnel:db"), "{audit}");
     shell.shutdown().await;
 }
 
@@ -777,5 +877,100 @@ async fn agent_sessions_have_their_own_scopes() {
     // revoked tokens stop working at once
     assert!(sessions.revoke("reader").unwrap());
     assert!(reader.get("/v1/tools").await.is_err());
+    shell.shutdown().await;
+}
+
+/// A minimal MCP server on stdio, used as a shell plugin.
+const PLUGIN_PY: &str = r#"
+import json, sys
+for line in sys.stdin:
+    msg = json.loads(line)
+    method, mid = msg.get("method"), msg.get("id")
+    if method == "notifications/openshell/event":
+        with open("events.log", "a") as f:
+            f.write(json.dumps(msg["params"]) + "\n")
+        continue
+    if mid is None:
+        continue
+    if method == "initialize":
+        result = {"protocolVersion": "2025-03-26", "capabilities": {"tools": {}}, "serverInfo": {"name": "demo-plugin", "version": "1"}}
+    elif method == "tools/list":
+        result = {"tools": [
+            {"name": "shout", "description": "Upper-case a text", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}},
+            {"name": "fail", "description": "Always fails", "inputSchema": {"type": "object"}}]}
+    elif method == "tools/call":
+        args = msg["params"].get("arguments", {})
+        if msg["params"]["name"] == "fail":
+            result = {"content": [{"type": "text", "text": "it broke"}], "isError": True}
+        else:
+            result = {"content": [{"type": "text", "text": json.dumps({"shouted": args.get("text", "").upper()})}]}
+    else:
+        print(json.dumps({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "unknown"}}), flush=True)
+        continue
+    print(json.dumps({"jsonrpc": "2.0", "id": mid, "result": result}), flush=True)
+"#;
+
+#[tokio::test]
+async fn plugins_and_deep_links() {
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    if std::process::Command::new(python).arg("--version").output().is_err() {
+        eprintln!("python not available: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("plugin.py"), PLUGIN_PY).unwrap();
+    let json = format!(
+        r#"{{"app":{{"name":"Plug","url_schemes":["plugdemo"]}},
+            "services":[{{"name":"api","command":"{}"}}],
+            "plugins":[{{"name":"demo","command":"{python} plugin.py","events":true}}]}}"#,
+        sleep_cmd()
+    );
+    let config = with_agents(parse_json(&json).unwrap());
+    assert!(openshell_config::validate(&config).iter().all(|i| !i.is_error()));
+    let project = Project {
+        root: dir.path().to_path_buf(),
+        config_path: dir.path().join("openshell.json"),
+        config,
+        state_dir_override: None,
+    };
+    let shell = Shell::launch(project, Mode::Development, Arc::new(HeadlessHost::default())).await.unwrap();
+    shell.start();
+    let client = ControlClient::connect(&dir.path().join(".openshell")).await.unwrap();
+
+    // the plugin's tools become app functions
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let caps = tool(&client, "capabilities_list", json!({})).await.to_string();
+        if caps.contains("demo_shout") {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "plugin tools did not appear: {caps}");
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    let r = tool(&client, "app_invoke", json!({ "name": "demo_shout", "input": { "text": "hello" } })).await;
+    assert!(r.to_string().contains("HELLO"), "{r}");
+    let r = tool(&client, "app_invoke", json!({ "name": "demo_fail", "input": {} })).await;
+    assert!(r.to_string().contains("it broke"), "{r}");
+    let status = client.get("/v1/status").await.unwrap();
+    assert_eq!(status["plugins"][0]["name"], "demo");
+
+    // runtime events reach the plugin
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let log = std::fs::read_to_string(dir.path().join("events.log")).unwrap_or_default();
+        if log.contains("service_state") {
+            break;
+        }
+        // cause an event
+        let _ = client.post("/v1/services/api/restart", &json!({})).await;
+        assert!(std::time::Instant::now() < deadline, "no events: {log}");
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+
+    // deep links: only the app's schemes, kept for the frontend
+    let r = client.post("/v1/deep-link", &json!({ "url": "plugdemo://item/42" })).await.unwrap();
+    assert_eq!(r["ok"], true);
+    assert_eq!(shell.last_deep_link().as_deref(), Some("plugdemo://item/42"));
+    assert!(client.post("/v1/deep-link", &json!({ "url": "https://evil.example" })).await.is_err());
     shell.shutdown().await;
 }

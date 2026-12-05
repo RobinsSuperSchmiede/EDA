@@ -36,6 +36,7 @@ profile `/mcp` and `/v1/tools` – with the session's scopes. With `agents.enabl
 | `GET /v1/agents` | admin | Effective agent permissions: `enabled`, `granted`, `by_mode`, `approval_required`, `sdk_permissions`, `sessions` and `devices` with their effective scopes |
 | `GET /v1/ui/bridge` | app or admin | WebSocket for `bridge.js` |
 | `GET /v1/sdk/info` | app | App info and SDK permissions |
+| `GET /v1/sdk/deep-link` | app | `{url}` – the deep link that started or last opened the app |
 | `POST /v1/sdk/call/{tool}` | app | Call a tool with the **SDK** policy |
 | `POST /v1/lifecycle` | admin | App lifecycle from the host: `{ "kind": "foreground" \| "background" \| "low_memory" }`, `{ "kind": "power_save", "enabled": true }`, `{ "kind": "network", "connected": true, "metered": false }` → paused/resumed services and `keep_alive` |
 | `GET /v1/remote` | admin | Remote gateway: `enabled`, `urls`, `mcp_url`, shared `token` (if `shared_token`), `tls_fingerprint`, `allow`, `exposed`, `devices`, `blocked`, `pairing_uri` |
@@ -43,10 +44,16 @@ profile `/mcp` and `/v1/tools` – with the session's scopes. With `agents.enabl
 | `POST /v1/remote/devices` | admin | Pair a device: `{"name":"laptop","scopes":["read"]}` → its `token` (only in this answer) and `pairing_uri` |
 | `POST /v1/remote/devices/{name}/revoke` | admin | Revoke a device's token |
 | `POST /v1/remote/unblock` | admin | `{"address":"192.168.1.7"}` – lift a lockout |
-| `GET /v1/update` | admin | `{configured, update: {current, latest, available, download, page}}` from `package.update_url` |
+| `GET /v1/update` | admin | `{configured, update: {current, latest, available, download, page}, auto_update, staged}` from `package.update_url`; `staged` is a verified version waiting for the next start |
+| `POST /v1/update/stage` | admin | Download and verify a newer signed bundle now (`{staged: "1.2.0"}` or `null`); installed at the next start |
+| `POST /v1/deep-link` | admin | `{"url":"myapp://…"}` – hand a deep link to the app (second launch, `openshell open`); only `app.url_schemes` |
 
-The optional remote gateway (`runtime.remote`) is a separate listener with `GET /v1/health`, `GET /v1/remote/info`
-and `POST /mcp/app` only, authorised with the shared or a device token – see [remote-access.md](remote-access.md).
+The optional remote gateway (`runtime.remote`) is a separate listener with `GET /v1/health`, `GET /v1/remote/info`,
+`POST /mcp/app` and `GET /v1/tunnel/{service}` only, authorised with the shared or a device token – by default as a
+channel-bound proof over post-quantum TLS – see [remote-access.md](remote-access.md#post-quantum-security).
+
+`/v1/status` also reports `plugins` (name, tools, running) and, under `platform`, `limits` and `isolation` (what
+this platform enforces for `services[].limits` and `services[].isolation`).
 
 ## Example
 

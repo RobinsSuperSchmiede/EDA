@@ -91,6 +91,10 @@ export interface OpenShellApi {
     ): Promise<{ ok: true; changes: number; last_insert_rowid?: number }>;
   };
   invoke<T = unknown>(name: string, input?: object): Promise<T>;
+  /** Deep links (`app.url_schemes`): called with each link that opens the app. Returns an unsubscribe function. */
+  onDeepLink(cb: (url: string) => void): () => void;
+  /** The deep link that started or last opened the app, or `null`. */
+  deepLink(): Promise<string | null>;
   agent: {
     registerAction<I = any, O = any>(name: string, meta: ActionMeta, handler: (input: I) => O | Promise<O>): () => void;
     registerAction<I = any, O = any>(name: string, handler: (input: I) => O | Promise<O>): () => void;

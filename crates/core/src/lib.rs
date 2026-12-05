@@ -12,15 +12,20 @@
 
 pub mod bundle;
 pub mod db;
+pub mod deeplink;
+pub mod distribute;
 mod exec;
 mod fs;
 pub mod headless;
 pub mod openapi;
+pub mod plugins;
+pub mod pq;
 pub mod release;
 pub mod remote;
 pub mod runtimes;
 mod server;
 pub mod sessions;
+pub mod sign;
 pub mod state;
 pub mod stdio;
 
@@ -102,6 +107,12 @@ pub(crate) struct ShellInner {
     pub remote: Option<Arc<remote::Gateway>>,
     /// Agent sessions with their own tokens and scopes (`openshell agents token`).
     pub sessions: sessions::Sessions,
+    /// Version of a verified update waiting for the next start (`package.auto_update: install`).
+    pub staged_update: std::sync::Mutex<Option<String>>,
+    /// The deep link that started or last opened the app (`app.url_schemes`).
+    pub deep_link: std::sync::Mutex<Option<String>>,
+    /// Shell plugins (MCP servers on stdio).
+    pub plugins: plugins::Plugins,
 }
 
 /// A running OpenShell instance: runtime + control API + agent layer.
@@ -136,6 +147,7 @@ impl Shell {
         adapter: Arc<dyn RuntimeAdapter>,
     ) -> Result<Shell> {
         let runtime = Runtime::with_adapter(&project, mode, adapter)?;
+        let plugins = plugins::Plugins::new(&project, runtime.logs().clone());
         let dbs = db::Databases::open(&project, runtime.logs())?;
         for (k, v) in dbs.env() {
             runtime.set_extra_env(k, v);
@@ -179,6 +191,9 @@ impl Shell {
             imported: std::sync::RwLock::new(Vec::new()),
             remote: remote.as_ref().map(|(_, gw)| gw.clone()),
             sessions: sessions::Sessions::load(&project.data_dir()),
+            staged_update: std::sync::Mutex::new(None),
+            deep_link: std::sync::Mutex::new(None),
+            plugins,
             dbs,
             mode,
             runtime,
@@ -206,6 +221,8 @@ impl Shell {
         });
 
         shell.watch_openapi();
+        shell.spawn_auto_update();
+        shell.spawn_plugins();
         server::spawn(shell.clone(), listener);
         if let Some((bound, gw)) = remote {
             tracing::info!("remote gateway on {}", gw.info.urls.join(", "));
@@ -324,6 +341,99 @@ impl Shell {
     }
 
     /// Import OpenAPI documents whenever a service that declares `openapi` becomes healthy.
+    /// Check for updates in the background (`package.auto_update: install`): a newer signed bundle
+    /// is downloaded and verified, and installed at the next start. First check after a minute,
+    /// then every six hours.
+    fn spawn_auto_update(&self) {
+        let cfg = &self.inner.project.config.package;
+        if cfg.auto_update != openshell_config::AutoUpdate::Install || cfg.update_url.is_none() {
+            return;
+        }
+        let weak = Arc::downgrade(&self.inner);
+        tokio::spawn(async move {
+            let mut wait = std::time::Duration::from_secs(60);
+            loop {
+                tokio::time::sleep(wait).await;
+                wait = std::time::Duration::from_secs(6 * 3600);
+                let Some(inner) = weak.upgrade() else { return };
+                let shell = Shell { inner };
+                if shell.inner.staged_update.lock().unwrap().is_some() {
+                    continue;
+                }
+                match distribute::stage_update(&shell.inner.project).await {
+                    Ok(Some(version)) => {
+                        tracing::info!(
+                            "update {version} downloaded and verified; installed at the next start"
+                        );
+                        *shell.inner.staged_update.lock().unwrap() = Some(version.clone());
+                        let _ = shell.inner.host.notify(
+                            &shell.inner.project.config.app.name,
+                            &format!("Version {version} is ready and will be installed at the next start."),
+                        );
+                    }
+                    Ok(None) => {}
+                    Err(e) => tracing::warn!("automatic update: {e:#}"),
+                }
+            }
+        });
+    }
+
+    /// Start the plugins in the background and forward runtime events to those that want them.
+    fn spawn_plugins(&self) {
+        if self.inner.plugins.is_empty() {
+            return;
+        }
+        let shell = self.clone();
+        tokio::spawn(async move {
+            shell.inner.plugins.start_all().await;
+        });
+        let mut rx = self.inner.runtime.subscribe();
+        let weak = Arc::downgrade(&self.inner);
+        tokio::spawn(async move {
+            while let Ok(ev) = rx.recv().await {
+                let Some(inner) = weak.upgrade() else { return };
+                if let Ok(v) = serde_json::to_value(&ev) {
+                    inner.plugins.event(&v).await;
+                }
+            }
+        });
+    }
+
+    /// A deep link opened the app: check its scheme, remember it, hand it to every connected page
+    /// and bring the window to the front. Returns how many pages received it.
+    pub async fn open_deep_link(&self, url: &str) -> Result<usize> {
+        let scheme = url.split_once(':').map(|(s, _)| s.to_ascii_lowercase()).unwrap_or_default();
+        if !self.inner.project.config.app.url_schemes.contains(&scheme) {
+            anyhow::bail!("`{scheme}:` is not one of this app's url_schemes");
+        }
+        if url.len() > 8192 {
+            anyhow::bail!("the link is too long");
+        }
+        *self.inner.deep_link.lock().unwrap() = Some(url.to_string());
+        let _ = self.inner.host.window("focus");
+        let mut delivered = 0;
+        for page in self.inner.hub.pages() {
+            let reply = self
+                .inner
+                .hub
+                .call(
+                    Some(&page.id),
+                    "deep_link",
+                    serde_json::json!({ "url": url }),
+                    std::time::Duration::from_secs(3),
+                )
+                .await;
+            if reply.is_ok() {
+                delivered += 1;
+            }
+        }
+        Ok(delivered)
+    }
+
+    pub fn last_deep_link(&self) -> Option<String> {
+        self.inner.deep_link.lock().unwrap().clone()
+    }
+
     fn watch_openapi(&self) {
         let with_openapi: Vec<(String, openshell_config::OpenApiConfig)> = self
             .inner

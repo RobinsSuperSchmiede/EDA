@@ -9,6 +9,16 @@
 //! | `GET  /v1/health`     | public        | liveness (app name, platform)                   |
 //! | `GET  /v1/remote/info`| token         | app, platform, the functions it offers          |
 //! | `POST /mcp/app`       | token         | the app profile over MCP (the app's functions)  |
+//! | `GET  /v1/tunnel/{s}` | token         | raw TCP to an exposed `tunnel` service (upgrade) |
+//!
+//! With `security: post-quantum` (the default) the gateway speaks only TLS 1.3 with the hybrid
+//! `X25519MLKEM768` key exchange and 256-bit ciphers, and clients authenticate with
+//! `Authorization: OpenShell-Channel <proof>`: an HMAC over keying material of this TLS
+//! connection, keyed with the SHA-256 of their token. The gateway answers with its own proof in
+//! `x-openshell-channel-proof`, so both sides know the other holds the secret and that no one
+//! sits in between – without relying on the (classical) certificate signature and without the
+//! token ever crossing the wire. See [`crate::pq`]. `openshell remote connect` and
+//! `openshell remote tunnel` are such clients.
 //!
 //! Security layers, each optional except the token:
 //!
@@ -27,6 +37,7 @@
 //! cannot use it (agents and MCP clients do not send one).
 
 mod access;
+pub mod client;
 mod devices;
 mod expose;
 mod tls;
@@ -34,6 +45,7 @@ mod tls;
 pub use access::Refusal;
 pub use devices::{sha256_hex, DeviceInfo};
 
+use crate::pq::{self, Role};
 use crate::server::{mcp_with, McpProfile};
 use crate::Shell;
 use access::{AccessControl, Range};
@@ -46,7 +58,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use devices::Devices;
 use openshell_agent::audit::{AuditEntry, AuditOutcome};
-use openshell_config::{ExposeAuth, ExposeConfig, ExposeProtocol, Permission, Project};
+use openshell_config::{ExposeAuth, ExposeConfig, ExposeProtocol, Permission, Project, RemoteSecurity};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::net::{IpAddr, SocketAddr};
@@ -76,6 +88,10 @@ pub struct RemoteInfo {
     pub allow: Vec<String>,
     pub shared_token: bool,
     pub exposed: Vec<ExposedInfo>,
+    /// `post-quantum` or `compatible`.
+    pub security: RemoteSecurity,
+    /// Clients authenticate with channel proofs instead of bearer tokens (needs TLS).
+    pub channel_binding: bool,
     /// Shared pairing token (`Authorization: Bearer <token>`).
     #[serde(skip)]
     pub token: String,
@@ -119,7 +135,7 @@ pub(crate) async fn bind(project: &Project) -> Result<Option<(Bound, Arc<Gateway
         .with_context(|| format!("cannot bind the remote gateway on {}:{}", cfg.bind, cfg.port))?;
     let port = listener.local_addr()?.port();
     let mut exposed_listeners = Vec::new();
-    for e in &cfg.expose {
+    for e in cfg.expose.iter().filter(|e| e.protocol != ExposeProtocol::Tunnel) {
         let l = TcpListener::bind(SocketAddr::new(ip, e.port))
             .await
             .with_context(|| format!("cannot expose `{}` on {}:{}", e.service, cfg.bind, e.port))?;
@@ -135,7 +151,7 @@ pub(crate) async fn bind(project: &Project) -> Result<Option<(Bound, Arc<Gateway
     } else {
         hosts.push(ip.to_string());
     }
-    let tls = if cfg.tls.enabled { Some(tls::load(project, &hosts)?) } else { None };
+    let tls = if cfg.tls_enabled() { Some(tls::load(project, &hosts)?) } else { None };
     let scheme = if tls.is_some() { "https" } else { "http" };
     let url_for = |h: &str, port: u16, scheme: &str| {
         if h.contains(':') {
@@ -150,16 +166,19 @@ pub(crate) async fn bind(project: &Project) -> Result<Option<(Bound, Arc<Gateway
         .expose
         .iter()
         .map(|e| {
-            let scheme = match e.protocol {
-                ExposeProtocol::Tcp => "tcp",
-                ExposeProtocol::Http => scheme,
+            let url = match e.protocol {
+                ExposeProtocol::Tcp => url_for(&hosts[0], e.port, "tcp"),
+                ExposeProtocol::Http => url_for(&hosts[0], e.port, scheme),
+                ExposeProtocol::Tunnel => {
+                    format!("{}/v1/tunnel/{}", url_for(&hosts[0], port, scheme), e.service)
+                }
             };
             ExposedInfo {
                 service: e.service.clone(),
-                port: e.port,
+                port: if e.protocol == ExposeProtocol::Tunnel { port } else { e.port },
                 protocol: e.protocol,
                 auth: e.effective_auth(),
-                url: url_for(&hosts[0], e.port, scheme),
+                url,
                 allow: e.allow.clone().unwrap_or_else(|| cfg.allow.clone()),
             }
         })
@@ -174,6 +193,8 @@ pub(crate) async fn bind(project: &Project) -> Result<Option<(Bound, Arc<Gateway
         allow: cfg.allow.clone(),
         shared_token: cfg.shared_token,
         exposed,
+        security: cfg.security,
+        channel_binding: tls.is_some(),
         token,
     };
     let gateway = Gateway {
@@ -204,7 +225,7 @@ fn load_or_create_token(data_dir: &Path) -> Result<String> {
         }
     }
     std::fs::create_dir_all(data_dir)?;
-    let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+    let token = pq::new_token("");
     std::fs::write(&path, &token).with_context(|| format!("cannot write {}", path.display()))?;
     #[cfg(unix)]
     {
@@ -231,6 +252,24 @@ impl Gateway {
             return Some(("paired-device".into(), vec![]));
         }
         self.devices.verify(token).map(|(d, scopes)| (format!("device:{d}"), scopes))
+    }
+
+    /// Who produced a channel proof for this TLS connection, with the device's scopes and the
+    /// key for the gateway's answer.
+    pub fn identify_channel(
+        &self,
+        proof: &str,
+        exporter: &[u8],
+    ) -> Option<(String, Vec<Permission>, [u8; 32])> {
+        let check = |key: &[u8; 32]| pq::verify_channel_proof(key, exporter, Role::Client, proof);
+        let shared = self.info.shared_token.then(|| pq::channel_key(&self.info.token));
+        let shared_ok = shared.as_ref().is_some_and(check);
+        let device = self.devices.verify_key(check);
+        match (shared_ok, shared, device) {
+            (true, Some(key), _) => Some(("paired-device".into(), vec![], key)),
+            (_, _, Some((d, scopes, key))) => Some((format!("device:{d}"), scopes, key)),
+            _ => None,
+        }
     }
 
     /// Pair a device and return its token (shown once).
@@ -266,6 +305,9 @@ impl Gateway {
             format!("openshell://pair?app={}&url={}&token={}", enc(app), enc(&self.info.urls[0]), enc(token));
         if let Some(fp) = &self.info.tls_fingerprint {
             uri.push_str(&format!("&fp={}", enc(fp)));
+        }
+        if self.info.security == RemoteSecurity::PostQuantum {
+            uri.push_str("&sec=pq");
         }
         uri
     }
@@ -310,6 +352,32 @@ impl Gateway {
 #[derive(Clone, Copy)]
 struct Peer(SocketAddr);
 
+/// What the connection a request arrived on negotiated (empty without TLS).
+#[derive(Clone, Default)]
+struct ChannelInfo {
+    /// Keying material exported from this TLS connection for channel proofs.
+    exporter: Option<[u8; 32]>,
+    group: Option<String>,
+    suite: Option<String>,
+}
+
+fn channel_info(conn: &rustls::ServerConnection) -> ChannelInfo {
+    ChannelInfo {
+        exporter: conn.export_keying_material([0u8; 32], pq::EXPORTER_LABEL, None).ok(),
+        group: conn.negotiated_key_exchange_group().map(|g| pq::group_name(g.name())),
+        suite: conn.negotiated_cipher_suite().map(|s| format!("{:?}", s.suite())),
+    }
+}
+
+/// The authenticated caller of a request (for the audit log).
+#[derive(Clone)]
+struct Caller(String);
+
+/// Answer of the gateway when a bearer token reaches a post-quantum gateway.
+const BEARER_REFUSED: &str = "this gateway requires post-quantum channel authentication: connect with \
+`openshell remote connect` (MCP) or `openshell remote tunnel`, which never send the token; or set \
+`runtime.remote.security: compatible` on the host";
+
 pub(crate) fn spawn(shell: Shell, gw: Arc<Gateway>, bound: Bound) {
     for (e, l) in bound.exposed {
         tracing::info!("exposing `{}` on port {}", e.service, e.port);
@@ -319,6 +387,7 @@ pub(crate) fn spawn(shell: Shell, gw: Arc<Gateway>, bound: Bound) {
         .route("/v1/health", get(health))
         .route("/v1/remote/info", get(info))
         .route("/mcp/app", post(mcp).get(not_allowed).delete(not_allowed))
+        .route("/v1/tunnel/{service}", get(tunnel))
         .layer(from_fn_with_state(shell.clone(), guard))
         .with_state(shell.clone());
     let listener = bound.gateway;
@@ -343,10 +412,11 @@ pub(crate) fn spawn(shell: Shell, gw: Arc<Gateway>, bound: Bound) {
                 match tls {
                     Some(t) => {
                         if let Ok(s) = t.acceptor.accept(stream).await {
-                            serve_http(s, app).await;
+                            let ch = channel_info(s.get_ref().1);
+                            serve_http(s, app.layer(Extension(ch))).await;
                         }
                     }
-                    None => serve_http(stream, app).await,
+                    None => serve_http(stream, app.layer(Extension(ChannelInfo::default()))).await,
                 }
             });
         }
@@ -359,7 +429,7 @@ where
 {
     let svc = hyper_util::service::TowerToHyperService::new(app);
     let _ = hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new())
-        .serve_connection(hyper_util::rt::TokioIo::new(io), svc)
+        .serve_connection_with_upgrades(hyper_util::rt::TokioIo::new(io), svc)
         .await;
 }
 
@@ -370,6 +440,7 @@ fn deny(status: StatusCode, msg: &str) -> Response {
 async fn guard(
     State(shell): State<Shell>,
     Extension(Peer(peer)): Extension<Peer>,
+    Extension(ch): Extension<ChannelInfo>,
     mut req: Request,
     next: Next,
 ) -> Response {
@@ -387,16 +458,34 @@ async fn guard(
     if req.headers().contains_key(header::ORIGIN) {
         return deny(StatusCode::FORBIDDEN, "browser requests are not allowed on the remote gateway");
     }
+    let mut server_proof = None;
     if req.uri().path() != "/v1/health" {
-        let given = req
+        let auth = req
             .headers()
             .get(header::AUTHORIZATION)
             .and_then(|h| h.to_str().ok())
-            .and_then(|h| h.strip_prefix("Bearer "))
             .unwrap_or("")
             .trim()
             .to_string();
-        match gw.identify(&given) {
+        let identity = if let Some(proof) = auth.strip_prefix(pq::AUTH_SCHEME).filter(|p| p.starts_with(' '))
+        {
+            ch.exporter.and_then(|exporter| {
+                gw.identify_channel(proof.trim(), &exporter).map(|(who, scopes, key)| {
+                    server_proof = Some(pq::channel_proof(&key, &exporter, Role::Server));
+                    (who, scopes)
+                })
+            })
+        } else if let Some(token) = auth.strip_prefix("Bearer ") {
+            if gw.info.security == RemoteSecurity::PostQuantum {
+                // the token is not even checked: a bearer token on the wire is what this mode avoids
+                gw.login_failed(&shell, peer, "gateway");
+                return deny(StatusCode::UNAUTHORIZED, BEARER_REFUSED);
+            }
+            gw.identify(token.trim())
+        } else {
+            None
+        };
+        match identity {
             Some((who, scopes)) => {
                 req.extensions_mut().insert(DeviceScopes(scopes));
                 gw.access.logged_in(peer.ip());
@@ -406,6 +495,7 @@ async fn guard(
                     Some(a) => a.to_string(),
                     None => who,
                 };
+                req.extensions_mut().insert(Caller(agent.clone()));
                 if let Ok(v) = HeaderValue::from_str(&agent) {
                     req.headers_mut().insert("x-openshell-agent", v);
                 }
@@ -416,17 +506,72 @@ async fn guard(
             }
         }
     }
-    next.run(req).await
+    let mut resp = next.run(req).await;
+    if let Some(p) = server_proof.and_then(|p| HeaderValue::from_str(&p).ok()) {
+        resp.headers_mut().insert(pq::SERVER_PROOF_HEADER, p);
+    }
+    resp
 }
 
-async fn health(State(shell): State<Shell>) -> Json<Value> {
+async fn health(State(shell): State<Shell>, Extension(ch): Extension<ChannelInfo>) -> Json<Value> {
+    let gw = shell.inner.remote.clone();
     Json(json!({
         "ok": true,
         "app": shell.inner.project.config.app.name,
         "platform": shell.inner.runtime.platform(),
         "version": env!("CARGO_PKG_VERSION"),
+        "security": gw.as_ref().map(|g| g.info.security),
+        "channel_binding": gw.as_ref().is_some_and(|g| g.info.channel_binding),
+        "tls": ch.group.as_ref().map(|g| json!({ "key_exchange": g, "cipher_suite": ch.suite })),
     }))
 }
+
+/// `GET /v1/tunnel/{service}` with `Upgrade: openshell-tunnel`: after `101 Switching
+/// Protocols` the connection carries raw bytes to and from the service.
+async fn tunnel(
+    State(shell): State<Shell>,
+    axum::extract::Path(service): axum::extract::Path<String>,
+    Extension(Peer(peer)): Extension<Peer>,
+    Extension(Caller(who)): Extension<Caller>,
+    mut req: Request,
+) -> Response {
+    let Some(gw) = shell.inner.remote.clone() else {
+        return deny(StatusCode::SERVICE_UNAVAILABLE, "the remote gateway is off");
+    };
+    if !gw.info.exposed.iter().any(|e| e.service == service && e.protocol == ExposeProtocol::Tunnel) {
+        return deny(StatusCode::NOT_FOUND, "this service is not exposed as a tunnel");
+    }
+    let upgrade = req.headers().get(header::UPGRADE).and_then(|h| h.to_str().ok()).unwrap_or("");
+    if !upgrade.eq_ignore_ascii_case(TUNNEL_PROTOCOL) {
+        return deny(StatusCode::UPGRADE_REQUIRED, "send `Upgrade: openshell-tunnel`");
+    }
+    let Some(addr) = expose::target(&shell, &service) else {
+        return deny(StatusCode::SERVICE_UNAVAILABLE, "the service is not running");
+    };
+    let upstream = match tokio::net::TcpStream::connect(&addr).await {
+        Ok(s) => s,
+        Err(_) => return deny(StatusCode::BAD_GATEWAY, "the service does not accept connections"),
+    };
+    gw.audit(&shell, peer, &who, &format!("tunnel:{service}"), true, "tunnel opened");
+    let on_upgrade = hyper::upgrade::on(&mut req);
+    tokio::spawn(async move {
+        if let Ok(up) = on_upgrade.await {
+            let mut up = hyper_util::rt::TokioIo::new(up);
+            let mut upstream = upstream;
+            let _ = upstream.set_nodelay(true);
+            let _ = tokio::io::copy_bidirectional(&mut up, &mut upstream).await;
+        }
+    });
+    Response::builder()
+        .status(StatusCode::SWITCHING_PROTOCOLS)
+        .header(header::CONNECTION, "upgrade")
+        .header(header::UPGRADE, TUNNEL_PROTOCOL)
+        .body(axum::body::Body::empty())
+        .unwrap()
+}
+
+/// `Upgrade` protocol name of the tunnel.
+pub const TUNNEL_PROTOCOL: &str = "openshell-tunnel";
 
 async fn info(State(shell): State<Shell>) -> Json<Value> {
     let cfg = &shell.inner.project.config;

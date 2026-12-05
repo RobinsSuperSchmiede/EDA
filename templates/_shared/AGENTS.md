@@ -48,6 +48,11 @@ openshell package --target bundle       # portable .osapp (Android app, Termux, 
     commit `openshell.lock` (exact versions and checksums).
 13. Limit heavy workers with `"limits": { "memory_mb": 512, "cpu_percent": 50, "processes": 8 }`; run one-off
     commands in a service's environment with `openshell exec <service> -- <command>`.
+14. Services that run untrusted input or third-party code get `"isolation": "sandbox"` (writes only to the data
+    directory and `sandbox.write`); software that needs a container gets `"container": { "image": … }` instead
+    of a Docker setup outside the app.
+15. Extend the shell with existing MCP servers as `plugins` rather than custom glue code; use
+    `app.url_schemes` + `OpenShell.onDeepLink` for links into the app.
 
 ## Verify a change
 

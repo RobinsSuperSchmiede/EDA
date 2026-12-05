@@ -44,6 +44,8 @@ await OpenShell.db.schema("notes")                                   // read
 
 // the app's functions (capabilities) – the same ones agents use
 await OpenShell.invoke("summarize_notes", { limit: 10 })            // the capability's own scope
+OpenShell.onDeepLink((url) => router.open(url))                     // app.url_schemes: myapp://…
+await OpenShell.deepLink()                                         // the link that started the app
 
 const unregister = OpenShell.agent.registerAction(name, { description, input_schema, permission }, handler)
 OpenShell.agent.unregisterAction(name)

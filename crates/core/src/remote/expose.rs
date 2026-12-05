@@ -53,7 +53,7 @@ pub(super) fn spawn(shell: Shell, gw: Arc<Gateway>, e: ExposeConfig, listener: T
 }
 
 /// `127.0.0.1:port` of the service right now (ports may be dynamic).
-fn target(shell: &Shell, service: &str) -> Option<String> {
+pub(super) fn target(shell: &Shell, service: &str) -> Option<String> {
     let url = if service == FRONTEND_SERVICE {
         shell.inner.runtime.frontend_url()
     } else {

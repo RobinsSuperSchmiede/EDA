@@ -21,6 +21,20 @@ pub async fn run(dir: &Path, targets: Vec<String>, out: Option<PathBuf>, skip_bu
         let out_dir = out.clone().unwrap_or_else(|| project.root.join("dist"));
         let bundle = openshell_core::bundle::create(&project, &out_dir)?;
         output::ok(&format!("app bundle: {}", bold(&bundle.display().to_string())));
+        // signed when a key is available (OPENSHELL_SIGNING_KEY or ~/.openshell/keys/signing.key)
+        match openshell_core::sign::load_signing_key(None)? {
+            Some(key) => {
+                openshell_core::sign::sign_bundle(&bundle, &key)?;
+                output::ok(&format!(
+                    "signed (ML-DSA-65 + Ed25519) with key {}",
+                    key.public_key().id()
+                ));
+            }
+            None => println!(
+                "  {}",
+                dim("unsigned – create a key with `openshell keys generate` so users and updates can verify it")
+            ),
+        }
         println!(
             "  {}",
             dim("runs unchanged on any OpenShell host: `openshell install <file>` (desktop, server, Termux) or the Android app")

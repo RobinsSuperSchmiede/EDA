@@ -300,10 +300,16 @@ impl LimitJob {
     }
 
     pub fn new(limits: &openshell_config::LimitsConfig) -> Option<Self> {
+        Self::with_options(limits, false)
+    }
+
+    /// `ui_restrictions`: no clipboard, global atoms, desktop switching, system settings or
+    /// handles of processes outside the job (`isolation: process`).
+    pub fn with_options(limits: &openshell_config::LimitsConfig, ui_restrictions: bool) -> Option<Self> {
         #[cfg(windows)]
         unsafe {
             use windows_sys::Win32::System::JobObjects::*;
-            if limits.cpu_percent.is_none() && limits.processes.is_none() {
+            if limits.cpu_percent.is_none() && limits.processes.is_none() && !ui_restrictions {
                 return None;
             }
             let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
@@ -326,6 +332,27 @@ impl LimitJob {
             if ok == 0 {
                 return None;
             }
+            if ui_restrictions {
+                let ui = JOBOBJECT_BASIC_UI_RESTRICTIONS {
+                    UIRestrictionsClass: JOB_OBJECT_UILIMIT_DESKTOP
+                        | JOB_OBJECT_UILIMIT_DISPLAYSETTINGS
+                        | JOB_OBJECT_UILIMIT_EXITWINDOWS
+                        | JOB_OBJECT_UILIMIT_GLOBALATOMS
+                        | JOB_OBJECT_UILIMIT_HANDLES
+                        | JOB_OBJECT_UILIMIT_READCLIPBOARD
+                        | JOB_OBJECT_UILIMIT_WRITECLIPBOARD
+                        | JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS,
+                };
+                let ok = SetInformationJobObject(
+                    handle,
+                    JobObjectBasicUIRestrictions,
+                    &ui as *const _ as *const _,
+                    std::mem::size_of::<JOBOBJECT_BASIC_UI_RESTRICTIONS>() as u32,
+                );
+                if ok == 0 {
+                    return None;
+                }
+            }
             if let Some(pct) = limits.cpu_percent {
                 let mut rate: JOBOBJECT_CPU_RATE_CONTROL_INFORMATION = std::mem::zeroed();
                 rate.ControlFlags = JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP;
@@ -344,7 +371,7 @@ impl LimitJob {
         }
         #[cfg(not(windows))]
         {
-            let _ = limits;
+            let _ = (limits, ui_restrictions);
             None
         }
     }

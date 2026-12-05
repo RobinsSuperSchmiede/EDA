@@ -15,6 +15,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub async fn run(dir: &Path, mode: Mode, headless: bool, detach: bool) -> Result<()> {
+    // an installed app bundle with a verified update waiting: install it before starting
+    match openshell_core::distribute::apply_pending(dir) {
+        Ok(Some(m)) => output::ok(&format!("updated {} to {}", m.app, m.version)),
+        Ok(None) => {}
+        Err(e) => output::warn(&format!("the downloaded update was not installed: {e:#}")),
+    }
     let project = load_project(dir)?;
     for issue in validate(&project.config) {
         output::warn(&issue.to_string());

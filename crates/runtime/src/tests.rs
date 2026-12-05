@@ -501,3 +501,107 @@ async fn shell_metrics_and_service_env() {
     assert!(rt.service_env("nope").is_err());
     rt.shutdown().await;
 }
+
+#[tokio::test]
+async fn process_isolation_cleans_the_environment() {
+    // a variable only the shell has (stands in for API keys and tokens)
+    std::env::set_var("OPENSHELL_TEST_SECRET_7F3A", "leaked");
+    let show = if cfg!(windows) {
+        "echo [%OPENSHELL_TEST_SECRET_7F3A%] [%TMP%] [%KEEP%] & ping -n 3 127.0.0.1 >nul"
+    } else {
+        "echo [$OPENSHELL_TEST_SECRET_7F3A] [$TMPDIR] [$KEEP]; sleep 2"
+    };
+    let (_d, p) = project(&format!(
+        r#"{{"app":{{"name":"t"}},"services":[
+            {{"name":"iso","command":"{show}","restart":false,"isolation":"process","env":{{"KEEP":"kept"}}}},
+            {{"name":"open","command":"{show}","restart":false}},
+            {{"name":"lim","command":"{show}","restart":false,"limits":{{"processes":50}},"env":{{"KEEP":"kept"}}}}]}}"#
+    ));
+    let rt = Runtime::new(&p, Mode::Development).unwrap();
+    rt.start_all();
+    wait_state(&rt, "iso", ServiceState::Exited, 15).await;
+    wait_state(&rt, "open", ServiceState::Exited, 15).await;
+    let text = |name: &str| {
+        rt.logs()
+            .query(&LogQuery { service: Some(name.into()), ..Default::default() })
+            .iter()
+            .map(|l| l.text.clone())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    // the output is piped asynchronously: wait until both lines arrived
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !(text("iso").contains("[kept]") && text("open").contains("leaked")) && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let iso = text("iso");
+    let lim = text("lim");
+    assert!(lim.contains("[kept]"), "LIM {lim}");
+    assert!(!iso.contains("leaked"), "{iso}");
+    assert!(iso.contains("[kept]"), "explicit variables stay: {iso}");
+    assert!(iso.contains(&format!("tmp{}iso", std::path::MAIN_SEPARATOR)), "private temp directory: {iso}");
+    let open = text("open");
+    assert!(open.contains("leaked"), "without isolation the environment is inherited: {open}");
+    rt.shutdown().await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn linux_sandbox_restricts_writes() {
+    if crate::isolate::landlock::abi() < 1 {
+        assert!(std::env::var_os("OPENSHELL_REQUIRE_LINUX_ISOLATION").is_none(), "Landlock is not available");
+        eprintln!("Landlock not available: skipped");
+        return;
+    }
+    let (d, p) = project(
+        r#"{"app":{"name":"t"},"services":[
+            {"name":"sb","command":"touch inside/ok && (touch denied || echo WRITE-DENIED)","restart":false,
+             "isolation":"sandbox","sandbox":{"write":["inside"]}}]}"#,
+    );
+    std::fs::create_dir_all(d.path().join("inside")).unwrap();
+    let rt = Runtime::new(&p, Mode::Development).unwrap();
+    rt.start_all();
+    wait_state(&rt, "sb", ServiceState::Exited, 15).await;
+    let lines = rt.logs().query(&LogQuery { service: Some("sb".into()), ..Default::default() });
+    assert!(lines.iter().any(|l| l.text.contains("WRITE-DENIED")), "{lines:?}");
+    assert!(d.path().join("inside/ok").is_file());
+    assert!(!d.path().join("denied").exists());
+    rt.shutdown().await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn linux_cgroup_limits_when_available() {
+    use crate::platform::Enforcement;
+    let support = crate::platform::LimitSupport::native();
+    if support.cpu != Enforcement::Hard {
+        assert!(std::env::var_os("OPENSHELL_REQUIRE_LINUX_ISOLATION").is_none(), "no cgroup v2 backend");
+        eprintln!("no writable cgroup v2 / systemd scope: skipped");
+        return;
+    }
+    let (_d, p) = project(
+        r#"{"app":{"name":"t"},"services":[
+            {"name":"c","command":"cat /proc/self/cgroup; sleep 30","restart":false,
+             "limits":{"cpu_percent":25,"memory_mb":64,"processes":20}}]}"#,
+    );
+    let rt = Runtime::new(&p, Mode::Development).unwrap();
+    rt.start_all();
+    wait_state(&rt, "c", ServiceState::Running, 15).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let lines = rt.logs().query(&LogQuery { service: Some("c".into()), ..Default::default() });
+    let cg = lines
+        .iter()
+        .find_map(|l| l.text.trim().strip_prefix("0::").map(str::to_string))
+        .expect("cgroup line");
+    assert!(cg.contains("openshell-"), "{cg}");
+    let dir = std::path::Path::new("/sys/fs/cgroup").join(cg.trim().trim_start_matches('/'));
+    if dir.join("cpu.max").is_file() {
+        assert_eq!(std::fs::read_to_string(dir.join("cpu.max")).unwrap().trim(), "25000 100000");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("memory.max")).unwrap().trim(),
+            (64 * 1024 * 1024).to_string()
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("pids.max")).unwrap().trim(), "20");
+    }
+    rt.shutdown().await;
+}

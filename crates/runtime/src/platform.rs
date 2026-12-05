@@ -77,6 +77,9 @@ impl LimitSupport {
     pub fn native() -> Self {
         if cfg!(windows) {
             Self { memory: Enforcement::Watchdog, cpu: Enforcement::Hard, processes: Enforcement::Hard }
+        } else if let Some((memory, cpu, processes)) = crate::isolate::linux_limit_enforcement() {
+            // cgroup v2: the kernel enforces them
+            Self { memory, cpu, processes }
         } else {
             Self::watchdog()
         }
@@ -116,6 +119,9 @@ pub struct Capabilities {
     /// How `services[].limits` are enforced.
     #[serde(default)]
     pub limits: LimitSupport,
+    /// What `services[].isolation` can enforce here.
+    #[serde(default)]
+    pub isolation: crate::isolate::IsolationSupport,
 }
 
 /// Platform specific part of the runtime. Implemented for desktop/server and Android; a host
@@ -212,6 +218,7 @@ impl RuntimeAdapter for DesktopAdapter {
             toolchains: true,
             wake_lock: false,
             limits: LimitSupport::native(),
+            isolation: crate::isolate::IsolationSupport::detect(),
         }
     }
 
@@ -488,6 +495,7 @@ impl RuntimeAdapter for TermuxAdapter {
             toolchains: true,
             wake_lock: true,
             limits: LimitSupport::watchdog(),
+            isolation: crate::isolate::IsolationSupport::detect(),
         }
     }
 
@@ -590,6 +598,7 @@ impl RuntimeAdapter for AndroidAdapter {
             toolchains: false,
             wake_lock: true,
             limits: LimitSupport::watchdog(),
+            isolation: crate::isolate::IsolationSupport::detect(),
         }
     }
 

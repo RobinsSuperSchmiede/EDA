@@ -2,6 +2,7 @@ mod add;
 mod agents;
 mod control;
 mod create;
+mod distribute;
 mod doctor;
 mod init;
 mod mcp;
@@ -13,7 +14,7 @@ mod runtime;
 
 pub use add::Lang;
 
-use crate::{AddBlock, AgentsCmd, Cmd, ReleaseCmd, RemoteCmd, RuntimeCmd};
+use crate::{AddBlock, AgentsCmd, Cmd, KeysCmd, ReleaseCmd, RemoteCmd, RuntimeCmd, TrustCmd};
 use anyhow::Result;
 use openshell_core::config::Project;
 use openshell_core::state::ControlClient;
@@ -112,6 +113,15 @@ pub async fn run(project: Option<PathBuf>, cmd: Cmd) -> Result<()> {
         Cmd::Approve { id } => control::decide(&dir, &id, true).await,
         Cmd::Deny { id } => control::decide(&dir, &id, false).await,
         Cmd::Audit { lines } => control::audit(&dir, lines).await,
+        Cmd::Remote { action: Some(RemoteCmd::Connect { pairing, compatible }) } => {
+            remote::connect_mcp(&pairing, compatible).await
+        }
+        Cmd::Remote { action: Some(RemoteCmd::Tunnel { service, pairing, port, bind, compatible }) } => {
+            remote::tunnel(&pairing, &service, &bind, port, compatible).await
+        }
+        Cmd::Remote { action: Some(RemoteCmd::Check { pairing, compatible, json }) } => {
+            remote::check(&pairing, compatible, json).await
+        }
         Cmd::Remote { action } => {
             let action = match action {
                 None => remote::Action::Show,
@@ -121,6 +131,9 @@ pub async fn run(project: Option<PathBuf>, cmd: Cmd) -> Result<()> {
                 Some(RemoteCmd::Devices) => remote::Action::Devices,
                 Some(RemoteCmd::Revoke { device }) => remote::Action::Revoke { device },
                 Some(RemoteCmd::Unblock { address }) => remote::Action::Unblock { address },
+                Some(RemoteCmd::Connect { .. } | RemoteCmd::Tunnel { .. } | RemoteCmd::Check { .. }) => {
+                    unreachable!("handled above")
+                }
             };
             remote::run(&dir, action).await
         }
@@ -131,7 +144,24 @@ pub async fn run(project: Option<PathBuf>, cmd: Cmd) -> Result<()> {
         },
         Cmd::Install { file, start } => release::install(&file, start).await,
         Cmd::Apps => release::apps(),
-        Cmd::Update => release::update(&dir).await,
+        Cmd::Update { install } => release::update(&dir, install).await,
+        Cmd::Pull { source, trust, allow_unsigned, start } => {
+            distribute::pull(&source, &trust, allow_unsigned, start).await
+        }
+        Cmd::Push { destination, bundle, headers } => {
+            distribute::push(&dir, &destination, bundle, &headers).await
+        }
+        Cmd::Open { url } => control::open_link(&dir, &url).await,
+        Cmd::Sign { file, key } => distribute::sign(&file, key.as_deref()),
+        Cmd::Keys { action } => match action {
+            KeysCmd::Generate { out, force } => distribute::keys_generate(out, force),
+            KeysCmd::Show { key } => distribute::keys_show(key.as_deref()),
+        },
+        Cmd::Trust { action } => match action {
+            TrustCmd::Add { key, name } => distribute::trust_add(&key, name),
+            TrustCmd::List => distribute::trust_list(),
+            TrustCmd::Remove { what } => distribute::trust_remove(&what),
+        },
     }
 }
 

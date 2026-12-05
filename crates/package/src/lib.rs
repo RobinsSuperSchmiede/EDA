@@ -142,8 +142,25 @@ fn windows_settings(cfg: &openshell_config::Config, icon: PathBuf, name: &str) -
     w
 }
 
+/// The Info.plist fragment declaring the URL schemes (merged by the macOS bundler).
+fn macos_url_plist(identifier: &str, schemes: &[String]) -> String {
+    let items: String = schemes.iter().map(|s| format!("        <string>{s}</string>\n")).collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleURLTypes</key>\n  <array>\n    <dict>\n      <key>CFBundleURLName</key>\n      <string>{identifier}</string>\n      <key>CFBundleURLSchemes</key>\n      <array>\n{items}      </array>\n    </dict>\n  </array>\n</dict>\n</plist>\n"
+    )
+}
+
 fn macos_settings(project: &Project) -> MacOsSettings {
     let mut m = MacOsSettings::default();
+    // deep links: CFBundleURLTypes for `app.url_schemes`
+    let schemes = &project.config.app.url_schemes;
+    if !schemes.is_empty() {
+        let path =
+            std::env::temp_dir().join(format!("openshell-{}-url-schemes.plist", project.config.slug()));
+        if std::fs::write(&path, macos_url_plist(&project.config.identifier(), schemes)).is_ok() {
+            m.info_plist = Some(tauri_bundler::bundle::PlistKind::Path(path));
+        }
+    }
     if let Some(s) = &project.config.package.signing.macos {
         m.signing_identity = Some(s.signing_identity.clone());
         m.provider_short_name = s.provider_short_name.clone();

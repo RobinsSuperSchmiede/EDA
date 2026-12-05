@@ -344,3 +344,11 @@ pub async fn lifecycle(dir: &Path, event: &str) -> Result<()> {
     }
     Ok(())
 }
+
+/// `openshell open <url>`: hand a deep link to the running app.
+pub async fn open_link(dir: &Path, url: &str) -> Result<()> {
+    let client = connect(dir).await?;
+    let r = client.post("/v1/deep-link", &serde_json::json!({ "url": url })).await?;
+    output::ok(&format!("opened {url} ({} page(s) received it)", r["delivered"].as_u64().unwrap_or(0)));
+    Ok(())
+}

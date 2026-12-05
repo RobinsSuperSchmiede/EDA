@@ -208,11 +208,92 @@ enum Command {
     /// List installed app bundles
     Apps,
     /// Check whether a newer release exists (`package.update_url`)
-    Update,
+    Update {
+        /// Download and verify a newer signed bundle and install it (at the next start if the
+        /// app is running)
+        #[arg(long)]
+        install: bool,
+    },
+    /// Download, verify and install a signed app bundle: a .osapp URL or path, or a feed
+    /// (`…/downloads.json`)
+    Pull {
+        source: String,
+        /// Also trust this public key (`osk1:…`) for this pull
+        #[arg(long)]
+        trust: Vec<String>,
+        /// Install even without a signature (only for bundles you built yourself)
+        #[arg(long)]
+        allow_unsigned: bool,
+        /// Start it right away (headless)
+        #[arg(long)]
+        start: bool,
+    },
+    /// Publish this app's bundle (built and signed now, or --bundle) into a feed: a directory or
+    /// an HTTP(S) URL that accepts PUT; the feed's downloads.json works as `package.update_url`
+    Push {
+        destination: String,
+        /// An existing .osapp instead of building one
+        #[arg(long)]
+        bundle: Option<PathBuf>,
+        /// Extra HTTP header for uploads, e.g. `Authorization: Bearer …`
+        #[arg(long = "header")]
+        headers: Vec<String>,
+    },
+    /// Open a deep link (`myapp://…`) in the running app, as if the system had opened it
+    Open { url: String },
+    /// Sign an app bundle: writes `<file>.sig` (ML-DSA-65 + Ed25519)
+    Sign {
+        file: PathBuf,
+        /// Signing key file (default: OPENSHELL_SIGNING_KEY or ~/.openshell/keys/signing.key)
+        #[arg(long)]
+        key: Option<PathBuf>,
+    },
+    /// Signing keys for app bundles and updates (post-quantum)
+    Keys {
+        #[command(subcommand)]
+        action: KeysAction,
+    },
+    /// Public keys whose signed bundles `openshell pull` accepts
+    Trust {
+        #[command(subcommand)]
+        action: TrustAction,
+    },
     /// Print the JSON Schema of openshell.json
     Schema,
     /// Print the guide for AI coding agents that build apps on OpenShell
     Guide,
+}
+
+#[derive(Subcommand)]
+enum KeysAction {
+    /// Create a signing key (default: ~/.openshell/keys/signing.key) and print its public key
+    Generate {
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Replace an existing key
+        #[arg(long)]
+        force: bool,
+    },
+    /// Print the public key to put into `package.trusted_keys` and to give to users
+    Show {
+        #[arg(long)]
+        key: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum TrustAction {
+    /// Trust a publisher's public key (`osk1:…`)
+    Add {
+        key: String,
+        /// A name for it, e.g. the publisher
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// List trusted keys
+    List,
+    /// Remove a key by name or id
+    Remove { what: String },
 }
 
 #[derive(Subcommand)]
@@ -253,6 +334,45 @@ enum RemoteAction {
     Revoke { device: String },
     /// Lift the block of an address after too many failed logins
     Unblock { address: String },
+    /// Use a remote app from this device: MCP over stdio for agents (post-quantum TLS, the token
+    /// never leaves this device)
+    Connect {
+        /// Pairing URI from `openshell remote pair`, or `@file` containing it
+        #[arg(long, env = "OPENSHELL_REMOTE", hide_env_values = true)]
+        pairing: String,
+        /// Accept gateways in `security: compatible` (classical key exchange, bearer tokens)
+        #[arg(long)]
+        compatible: bool,
+    },
+    /// Forward a local port to a service the remote app exposes as `tunnel`
+    Tunnel {
+        /// Service name on the remote app
+        service: String,
+        /// Pairing URI from `openshell remote pair`, or `@file` containing it
+        #[arg(long, env = "OPENSHELL_REMOTE", hide_env_values = true)]
+        pairing: String,
+        /// Local port (default: any free port)
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        /// Local address to listen on
+        #[arg(long, default_value = "127.0.0.1")]
+        bind: String,
+        /// Accept gateways in `security: compatible`
+        #[arg(long)]
+        compatible: bool,
+    },
+    /// Check a connection to a remote app: key exchange, cipher, authentication of both sides
+    Check {
+        /// Pairing URI from `openshell remote pair`, or `@file` containing it
+        #[arg(long, env = "OPENSHELL_REMOTE", hide_env_values = true)]
+        pairing: String,
+        /// Accept gateways in `security: compatible`
+        #[arg(long)]
+        compatible: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -346,6 +466,10 @@ enum AddBlock {
 }
 
 fn main() {
+    // sandbox launcher role (Windows: start a service at low integrity level)
+    if let Some(code) = openshell_core::runtime::isolate::helper_main() {
+        std::process::exit(code);
+    }
     let cli = Cli::parse();
     let filter = std::env::var("OPENSHELL_LOG").unwrap_or_else(|_| "warn".into());
     tracing_subscriber::fmt()
@@ -379,6 +503,8 @@ fn main() {
 
 pub(crate) use AgentsAction as AgentsCmd;
 pub(crate) use Command as Cmd;
+pub(crate) use KeysAction as KeysCmd;
 pub(crate) use ReleaseAction as ReleaseCmd;
 pub(crate) use RemoteAction as RemoteCmd;
 pub(crate) use RuntimeAction as RuntimeCmd;
+pub(crate) use TrustAction as TrustCmd;

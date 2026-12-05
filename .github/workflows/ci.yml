@@ -35,6 +35,30 @@ jobs:
       - name: Build desktop shell
         run: cargo build -p openshell-desktop --locked
 
+  linux-isolation:
+    # cgroup v2 limits and the Landlock sandbox need a real kernel: run the Linux-only tests as
+    # root, once through `systemd-run --scope` and once with a delegated cgroup
+    name: Isolation and limits (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Kernel features
+        run: |
+          uname -r
+          cat /sys/kernel/security/lsm || true
+          cat /sys/fs/cgroup/cgroup.controllers
+      - name: Build tests
+        run: cargo test -p openshell-runtime --locked --no-run
+      - name: Limits through systemd-run, Landlock sandbox
+        run: sudo -E env "PATH=$PATH" OPENSHELL_REQUIRE_LINUX_ISOLATION=1 cargo test -p openshell-runtime --locked linux_ -- --nocapture
+      - name: Limits in a delegated cgroup
+        run: |
+          sudo mkdir -p /sys/fs/cgroup/openshell-ci
+          echo "+cpu +memory +pids" | sudo tee /sys/fs/cgroup/openshell-ci/cgroup.subtree_control
+          sudo -E env "PATH=$PATH" OPENSHELL_CGROUP=/sys/fs/cgroup/openshell-ci OPENSHELL_REQUIRE_LINUX_ISOLATION=1 cargo test -p openshell-runtime --locked linux_cgroup -- --nocapture
+
   templates:
     # one real app per language on every OS: create, run headless, health, frontend, an agent call
     name: Templates (${{ matrix.os }})

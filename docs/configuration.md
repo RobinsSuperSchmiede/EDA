@@ -10,7 +10,7 @@ Editor completion: add `"$schema": "https://raw.githubusercontent.com/RobinsSupe
 | Field | Type | Description |
 |---|---|---|
 | `version` | number | Schema version, currently `1` (default). Newer versions are rejected with a clear message. |
-| `app` | object | `name` (required), `id`, `version` (semver, needed for installers), `description`, `icon` (PNG for window and installers). |
+| `app` | object | `name` (required), `id`, `version` (semver, needed for installers), `description`, `icon` (PNG for window and installers), `url_schemes` (deep links, see [Deep links](#deep-links)). |
 | `window` | object | Native window settings. |
 | `frontend` | object | What the window shows. |
 | `services` | array | Backends, databases, workers, AI servers, … |
@@ -18,6 +18,7 @@ Editor completion: add `"$schema": "https://raw.githubusercontent.com/RobinsSupe
 | `runtime` | object | Runtime manager behaviour. |
 | `agents` | object | Agent Interaction Layer: on/off (opt-in), permissions, approvals, providers. |
 | `capabilities` | array | Functions the app exposes to agents (HTTP endpoint, script, task). |
+| `plugins` | array | Shell plugins – MCP servers on stdio whose tools become app functions, see [`plugins[]`](#plugins). |
 | `tasks` | object | Named commands (`"test": "pytest"`), runnable by agents with the `system` scope. |
 | `package` | object | Installer settings – see [installers.md](installers.md). |
 | `runtimes` | object | Language runtimes shipped inside the app – see [`runtimes`](#runtimes). |
@@ -92,6 +93,9 @@ overrides, then `dist`, then the development settings.
 | `stop_timeout_ms` | `runtime.shutdown_timeout_ms` | Grace period before a forced kill (Unix; Windows terminates the tree immediately) |
 | `requires` | `{}` | Runtime versions the service needs, e.g. `{ "python": ">=3.10", "java": ">=17" }`. Known runtimes: `python`, `node`, `java`, `dotnet`, `go`, `rust`. Checked by `openshell doctor` (error) and when the app starts (warning in the service's log). The frontend has the same field for its dev server (`"requires": { "node": ">=18" }`) |
 | `limits` | – | Resource limits for the whole process tree: `{ "memory_mb", "cpu_percent", "processes" }`. See [Resource limits](#resource-limits) |
+| `isolation` | `none` | `none`, `process` or `sandbox` – see [Isolation](#isolation) |
+| `sandbox` | – | Options for `isolation: sandbox`: `{ "write": ["data"], "network": "all" \| "local" \| "none" }` |
+| `container` | – | Run the service in a container (Podman or Docker) – see [Containers](#containers) |
 
 Version requirements: `>=3.10`, `>3`, `<=21`, `<4`, `=3.12.1`, `3.12` (same as `=3.12`, matches 3.12.x),
 `^1.2` (`>=1.2 <2`), `~1.2` (`>=1.2 <1.3`), combined with commas: `">=3.10, <3.13"`.
@@ -103,11 +107,17 @@ Version requirements: `>=3.10`, `>3`, `<=21`, `<4`, `=3.12.1`, `3.12` (same as `
   "limits": { "memory_mb": 512, "cpu_percent": 50, "processes": 8 } }
 ```
 
-| Limit | Meaning | Windows | macOS, Linux, Android |
-|---|---|---|---|
-| `memory_mb` | Resident memory of the whole tree (as in `openshell status`) | watchdog | watchdog |
-| `cpu_percent` | Percent of one core (`50` = half a core, `200` = two cores) | hard (job object CPU rate) | not supported – a warning is logged |
-| `processes` | Number of processes in the tree (protects against fork loops) | hard (job object) | watchdog |
+| Limit | Meaning | Windows | Linux with cgroup v2 | macOS, Android, Linux without cgroup v2 |
+|---|---|---|---|---|
+| `memory_mb` | Memory of the whole tree | watchdog | hard (`memory.max`, no swap) | watchdog |
+| `cpu_percent` | Percent of one core (`50` = half a core, `200` = two cores) | hard (job object CPU rate) | hard (`cpu.max`) | not supported – a warning is logged |
+| `processes` | Number of processes in the tree (protects against fork loops) | hard (job object) | hard (`pids.max`) | watchdog |
+
+On Linux, OpenShell puts each limited service into its own cgroup: in a delegated cgroup it may write to
+(`OPENSHELL_CGROUP=/sys/fs/cgroup/…`, or the parent of its own cgroup as with systemd's `DelegateSubgroup=`), or
+otherwise in a transient scope via `systemd-run --user --scope` (`systemd-run --scope` as root). The CPU limit
+needs the `cpu` controller to be delegated to the user's systemd instance (default on current distributions).
+A service that exceeds `memory_mb` there is stopped by the kernel's OOM killer and restarted per `restart`.
 
 *Hard* limits are enforced by the operating system: a process that wants more CPU is throttled, a process that
 would exceed the process count cannot start. The *watchdog* measures the tree every 2 seconds and stops a service
@@ -116,6 +126,49 @@ that is over its limit; the service is then restarted according to `restart` (cr
 briefly go past `memory_mb` before the next measurement stops it. What the current platform does is reported
 in `platform.limits` of `/v1/status` (`hard`, `watchdog` or `none` per limit). Note that on Windows a shell string
 command runs through `cmd.exe`, which counts as one process.
+
+### Isolation
+
+```json
+{ "name": "importer", "command": ["python", "import.py"], "isolation": "sandbox",
+  "sandbox": { "write": ["imports"], "network": "local" } }
+```
+
+| | `process` | `sandbox` (in addition to `process`) |
+|---|---|---|
+| all platforms | clean environment (only `PATH`, `HOME`, locale, system variables and the service's own `env` – no API keys or tokens of the shell's environment), private temp directory (`TMP`/`TEMP`/`TMPDIR` in the data directory) | writes only to the app's data directory, the service's temp directory and `sandbox.write` (relative to the project) |
+| Linux | `no_new_privs`, no core dumps | Landlock (Linux 5.13+): file writes; `network: local` / `none` need Linux 6.7+ (TCP connect only to the app's own service ports / none; the service may still listen on its port) |
+| macOS | no core dumps | `sandbox-exec` profile: file writes and outgoing network |
+| Windows | job object: no clipboard, global atoms, desktop switching, system settings, or handles of other processes | low integrity level: no writes to the user's files and registry; `network` is not restricted |
+
+A `sandbox` service does not start where the sandbox cannot be applied (fail closed). What the platform offers is
+reported as `platform.isolation` in `/v1/status`. Reading files is not restricted.
+
+### Containers
+
+For software that really needs a container, a service can run through Podman or Docker – the rest of the app
+stays native:
+
+```json
+{ "name": "db", "port": "auto",
+  "container": { "image": "postgres:17", "port": 5432, "volumes": ["pgdata:/var/lib/postgresql/data"] },
+  "env": { "POSTGRES_PASSWORD": "dev" }, "limits": { "memory_mb": 512 } }
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `image` | – | Image, e.g. `postgres:17` |
+| `port` | – | Port inside the container, published on `127.0.0.1:<service port>` |
+| `engine` | `auto` | `auto` (Podman if installed, else Docker), `podman`, `docker` |
+| `volumes` | `[]` | `host:container[:ro]`; `./dir` is relative to the project, a plain name is a named volume |
+| `args` | `[]` | Extra `run` arguments before the image |
+| `pull` | `missing` | `missing`, `always`, `never` |
+
+`command` (optional) becomes the container's command. The service's `env` is passed into the container (values
+are taken from the engine client's environment, so they do not appear in the process list); `127.0.0.1` /
+`localhost` in env values become `host.docker.internal`, and `PORT` is the container port. `limits` map to
+`--memory`, `--cpus` and `--pids-limit`. Stopping the service stops and removes the container; a container left
+over from a crash is removed on the next start. Health checks use the published port.
 
 Every process also receives `OPENSHELL=1`, `OPENSHELL_MODE`, `OPENSHELL_SERVICE`, `OPENSHELL_PROJECT_ROOT`,
 `OPENSHELL_CONTROL_URL`, `OPENSHELL_DATA_DIR` (writable per-app data directory – per user for installed apps; store
@@ -160,16 +213,17 @@ Everything except `enabled` is optional. Full guide: [remote-access.md](remote-a
 | `allow` | everyone | IP addresses / CIDR ranges that may connect, e.g. `["192.168.1.0/24", "100.64.0.0/10"]`. Loopback is always allowed |
 | `shared_token` | `true` | Accept the shared pairing token; `false` = only per-device tokens (`openshell remote pair <device>`) |
 | `rate_limit` | 120 / 10 / 5 | `{ "requests_per_minute": 120, "max_failed_auth": 10, "block_minutes": 5 }` per address; `0` switches a limit off |
-| `tls` | off | `{ "enabled": true }` with a self-signed certificate (clients pin its SHA-256 fingerprint), or `{ "enabled": true, "cert": "certs/fullchain.pem", "key": "certs/key.pem" }` |
-| `expose` | none | Services reachable on their own port: `[{ "service": "api", "port": 8080 }]` – see below |
+| `security` | `post-quantum` | `post-quantum`: TLS 1.3 with the hybrid `X25519MLKEM768` key exchange only, 256-bit ciphers, clients authenticate with proofs bound to the TLS connection (`openshell remote connect`), raw `tcp` exposure is not allowed. `compatible`: TLS optional, classical key exchange and bearer tokens accepted. See [remote-access.md](remote-access.md#post-quantum-security) |
+| `tls` | on with `post-quantum` | Self-signed certificate (clients pin its SHA-256 fingerprint), or `{ "cert": "certs/fullchain.pem", "key": "certs/key.pem" }`; `{ "enabled": false }` only with `security: compatible` |
+| `expose` | none | Services reachable from other devices: `[{ "service": "api", "port": 8080 }]` – see below |
 
 `expose[]` entries:
 
 | Field | Default | Description |
 |---|---|---|
 | `service` | – | Service name, or `frontend` |
-| `port` | – | Port other devices connect to (must differ from the gateway and control ports) |
-| `protocol` | `http` | `http` (websites, APIs; token login, TLS) or `tcp` (any protocol, e.g. PostgreSQL, Redis, MQTT) |
+| `port` | – | Port other devices connect to (must differ from the gateway and control ports; not used by `tunnel`) |
+| `protocol` | `http` | `http` (websites, APIs; token login, TLS), `tunnel` (any protocol, e.g. PostgreSQL, Redis, MQTT, through the gateway's post-quantum connection: `openshell remote tunnel <service>`) or `tcp` (own port, unencrypted; only with `security: compatible`) |
 | `auth` | `token` for `http` | `token`: pairing/device token as `Authorization: Bearer`, cookie, or once `?openshell_token=…` in the browser; `none`: no login (use `allow`). `tcp` is always `none` |
 | `allow` | `runtime.remote.allow` | Addresses / CIDR ranges for this port only |
 
@@ -283,6 +337,54 @@ Agents see each capability as a tool `cap_<name>` (developer profile), under its
 
 The main (or only) database is also exported as `DATABASE_URL=sqlite:///…`. Details:
 [building-blocks.md](building-blocks.md#database).
+
+## `plugins[]`
+
+A plugin is any program that speaks MCP over stdio – so every MCP server is a plugin. The shell starts it with the
+app and offers its tools as app functions named `<plugin>_<tool>`: agents (MCP and HTTP), paired devices and the
+frontend SDK (`OpenShell.invoke`) can call them with the plugin's permission scope, approvals and audit log.
+
+```json
+"plugins": [
+  { "name": "git", "command": ["uvx", "mcp-server-git"], "permission": "read" },
+  { "name": "notify", "command": "node plugins/notify.js", "events": true, "tools": ["send"] }
+]
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `name` | – | `[a-z0-9_]`; prefix of its tools |
+| `command`, `args`, `env`, `cwd` | – | How to start it (like services; `cwd` relative to the project) |
+| `permission` | `actions` | Scope an agent needs for the plugin's tools |
+| `events` | `false` | Send runtime events (service states, file changes) as `notifications/openshell/event` |
+| `tools` | all | Only these tools |
+| `description` | – | Shown in `/v1/status` |
+
+The plugin's stderr goes to the app's logs (`plugin:<name>`); a plugin that exits is started again on its next call.
+
+## Deep links
+
+```json
+"app": { "name": "Notes", "url_schemes": ["notes"] }
+```
+
+Installed apps register their schemes (Windows: per user in the registry; Linux: a `.desktop` handler; macOS:
+`CFBundleURLTypes` in the app bundle). Opening `notes://note/42` starts the app or hands the link to the running
+window. The frontend receives it with `OpenShell.onDeepLink(url => …)`; `await OpenShell.deepLink()` returns the
+link that started the app. `openshell open notes://note/42` simulates it during development. Links of other
+schemes are rejected.
+
+## `package` (updates)
+
+Besides the installer settings in [installers.md](installers.md):
+
+| Field | Default | Description |
+|---|---|---|
+| `update_url` | – | `downloads.json` of the newest release (a feed from `openshell release manifest` or `openshell push`) |
+| `trusted_keys` | `[]` | Public keys (`osk1:…`, `openshell keys show`) whose signatures this app accepts for updates |
+| `auto_update` | `notify` | `notify`: report new versions; `install`: download a newer signed bundle, verify it against `trusted_keys` and install it at the next start (keeps the app's data); `off` |
+
+Bundles are signed with hybrid ML-DSA-65 + Ed25519 signatures – see [distribution.md](distribution.md).
 
 ## TOML
 

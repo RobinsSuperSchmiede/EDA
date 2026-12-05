@@ -112,6 +112,26 @@ export const OpenShell = {
     execute: (sql, params, database) => call("db_execute", { sql, params, database }),
   },
 
+  /**
+   * Deep links (`app.url_schemes`): `cb(url)` runs whenever a link like `myapp://item/42` opens
+   * the app. Returns an unsubscribe function.
+   */
+  onDeepLink(cb) {
+    if (typeof window === "undefined") return () => {};
+    const listener = (e) => cb(e.detail.url);
+    window.addEventListener("openshell:deeplink", listener);
+    return () => window.removeEventListener("openshell:deeplink", listener);
+  },
+
+  /** The link that started or last opened the app, or `null`. */
+  async deepLink() {
+    if (typeof window !== "undefined" && window.__OPENSHELL_DEEPLINK__) return window.__OPENSHELL_DEEPLINK__;
+    if (!cfg) return null;
+    const res = await fetch(`${cfg.api}/v1/sdk/deep-link`, { headers: { Authorization: `Bearer ${cfg.token}` } });
+    const body = await res.json().catch(() => ({}));
+    return body.url || null;
+  },
+
   /** Call one of the app's functions (capabilities) – the same ones AI agents use. */
   invoke: (name, input) => call("app_invoke", { name, input: input || {} }),
 

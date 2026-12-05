@@ -100,6 +100,8 @@ pub(crate) fn spawn(shell: Shell, listener: tokio::net::TcpListener) {
         .route("/mcp/app", post(mcp_app).get(mcp_get).delete(mcp_get))
         .route("/v1/ui/bridge", get(bridge_ws))
         .route("/v1/sdk/info", get(sdk_info))
+        .route("/v1/sdk/deep-link", get(sdk_deep_link))
+        .route("/v1/deep-link", post(deep_link))
         .route("/v1/sdk/call/{tool}", post(sdk_call))
         .route("/v1/lifecycle", post(lifecycle))
         .route("/v1/remote", get(remote))
@@ -107,6 +109,7 @@ pub(crate) fn spawn(shell: Shell, listener: tokio::net::TcpListener) {
         .route("/v1/remote/devices/{name}/revoke", post(remote_revoke))
         .route("/v1/remote/unblock", post(remote_unblock))
         .route("/v1/update", get(update))
+        .route("/v1/update/stage", post(update_stage))
         .route("/v1/agents", get(agents))
         .layer(from_fn_with_state(shell.clone(), guard))
         .with_state(shell);
@@ -263,6 +266,7 @@ async fn status(State(shell): State<Shell>) -> ApiResult {
         "shell": i.runtime.shell_metrics(),
         "databases": i.dbs.list(),
         "capabilities": shell.capabilities_summary(),
+        "plugins": shell.inner.plugins.summary(),
         "ui_pages": i.hub.pages(),
         "pending_approvals": i.approvals.pending(),
         "agent_permissions": i.agent_policy,
@@ -522,6 +526,18 @@ async fn bridge_session(shell: Shell, socket: WebSocket) {
     tracing::debug!("UI bridge disconnected: {id}");
 }
 
+async fn sdk_deep_link(State(shell): State<Shell>) -> ApiResult {
+    Ok(Json(json!({ "url": shell.last_deep_link() })))
+}
+
+/// `POST /v1/deep-link {url}`: a second launch with a link, or `openshell open <url>`.
+async fn deep_link(State(shell): State<Shell>, Json(body): Json<Value>) -> ApiResult {
+    let url = body.get("url").and_then(|u| u.as_str()).unwrap_or_default();
+    let delivered =
+        shell.open_deep_link(url).await.map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+    Ok(Json(json!({ "ok": true, "delivered": delivered })))
+}
+
 async fn sdk_info(State(shell): State<Shell>, Extension(_role): Extension<Role>) -> ApiResult {
     let i = &shell.inner;
     Ok(Json(json!({
@@ -579,6 +595,8 @@ async fn remote(State(shell): State<Shell>) -> ApiResult {
                 "tls_fingerprint": r.tls_fingerprint,
                 "self_signed": r.self_signed,
                 "allow": r.allow,
+                "security": r.security,
+                "channel_binding": r.channel_binding,
                 "exposed": r.exposed,
                 "devices": g.devices(),
                 "blocked": g.blocked(),
@@ -601,7 +619,24 @@ async fn update(State(shell): State<Shell>) -> ApiResult {
     let info = crate::release::check_update(&url, &current, &platform, &caps.arch)
         .await
         .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
-    Ok(Json(json!({ "configured": true, "update": info })))
+    let staged = shell.inner.staged_update.lock().unwrap().clone();
+    Ok(Json(json!({
+        "configured": true,
+        "update": info,
+        "auto_update": cfg.package.auto_update,
+        "staged": staged,
+    })))
+}
+
+/// Download and verify a newer signed bundle now; it is installed at the next start.
+async fn update_stage(State(shell): State<Shell>) -> ApiResult {
+    let staged = crate::distribute::stage_update(&shell.inner.project)
+        .await
+        .map_err(|e| ApiError(StatusCode::CONFLICT, format!("{e:#}")))?;
+    if let Some(v) = &staged {
+        *shell.inner.staged_update.lock().unwrap() = Some(v.clone());
+    }
+    Ok(Json(json!({ "staged": staged })))
 }
 
 /// Effective agent permissions: what agents get in this mode, per mode, per session and device.

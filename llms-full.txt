@@ -1,7 +1,7 @@
 # OpenShell – full documentation for LLMs
 
 Generated from the repository by scripts/gen-llms-full.py. Source: https://github.com/RobinsSuperSchmiede/EDA
-Contents: README.md, docs/ai/app-development.md, docs/getting-started.md, docs/building-blocks.md, docs/tutorial.md, docs/configuration.md, docs/languages.md, docs/agents.md, docs/installers.md, docs/platforms.md, docs/cli.md, docs/sdk.md, docs/control-api.md
+Contents: README.md, docs/ai/app-development.md, docs/getting-started.md, docs/building-blocks.md, docs/tutorial.md, docs/configuration.md, docs/languages.md, docs/agents.md, docs/installers.md, docs/distribution.md, docs/platforms.md, docs/cli.md, docs/sdk.md, docs/control-api.md
 
 
 ================================================================================
@@ -252,6 +252,13 @@ ui_snapshot`, …) and the packaging steps on its own. See [docs/ai/README.md](d
   CPU/memory per process tree, resource limits per service (memory, CPU, process count), process-tree cleanup
   (Windows job objects, Unix process groups), external services. Like Docker Compose, but native processes: no
   daemon, no VM, no images.
+- **Isolation without a VM** – per service `isolation: process | sandbox` (Landlock, `sandbox-exec`, Windows low
+  integrity), hard limits through job objects and cgroup v2, and a container backend (Podman/Docker) for the one
+  service that really needs it.
+- **Post-quantum by default** – remote access over TLS 1.3 with the hybrid `X25519MLKEM768` key exchange and
+  channel-bound mutual authentication; bundles and updates signed with ML-DSA-65 + Ed25519 (`openshell pull` /
+  `push`, automatic updates).
+- **Extensible** – any MCP server becomes a shell plugin; deep links (`myapp://…`) open the app.
 - **Reproducible runtimes** – Python, Node.js or a JRE bundled into the app, pinned with checksums in
   `openshell.lock`; `requires` checks the versions an app needs.
 - **Frontend manager** – dev servers with HMR, production builds served by OpenShell with `/api` reverse proxy,
@@ -355,6 +362,8 @@ Everything an app must do – nothing more:
 | 8 | Keep `"agents": { "enabled": true }` when the app offers functions to agents – the agent layer is **opt-in** (off without it). | Agents, `openshell call` and UI automation need it. |
 | 9 | Declare runtime versions with `"requires"` (`{ "python": ">=3.10" }`); ship runtimes with `openshell runtime add python\|node\|java` and commit `openshell.lock`. | `openshell doctor` catches version problems; users need not install anything; every build ships the same runtime. |
 | 10 | Give heavy or untrusted workers `"limits": { "memory_mb": 512, "cpu_percent": 50 }` instead of hoping they behave. | A runaway worker is restarted instead of freezing the user's machine. |
+| 11 | Run services that process untrusted input with `"isolation": "sandbox"`; use `"container"` only for software that needs one. | A compromised service cannot write the user's files; the app stays native. |
+| 12 | Add existing MCP servers as `plugins` instead of writing glue code. | Their tools become app functions with permissions and audit. |
 
 ## Workflow
 
@@ -1055,7 +1064,7 @@ Editor completion: add `"$schema": "https://raw.githubusercontent.com/RobinsSupe
 | Field | Type | Description |
 |---|---|---|
 | `version` | number | Schema version, currently `1` (default). Newer versions are rejected with a clear message. |
-| `app` | object | `name` (required), `id`, `version` (semver, needed for installers), `description`, `icon` (PNG for window and installers). |
+| `app` | object | `name` (required), `id`, `version` (semver, needed for installers), `description`, `icon` (PNG for window and installers), `url_schemes` (deep links, see [Deep links](#deep-links)). |
 | `window` | object | Native window settings. |
 | `frontend` | object | What the window shows. |
 | `services` | array | Backends, databases, workers, AI servers, … |
@@ -1063,6 +1072,7 @@ Editor completion: add `"$schema": "https://raw.githubusercontent.com/RobinsSupe
 | `runtime` | object | Runtime manager behaviour. |
 | `agents` | object | Agent Interaction Layer: on/off (opt-in), permissions, approvals, providers. |
 | `capabilities` | array | Functions the app exposes to agents (HTTP endpoint, script, task). |
+| `plugins` | array | Shell plugins – MCP servers on stdio whose tools become app functions, see [`plugins[]`](#plugins). |
 | `tasks` | object | Named commands (`"test": "pytest"`), runnable by agents with the `system` scope. |
 | `package` | object | Installer settings – see [installers.md](installers.md). |
 | `runtimes` | object | Language runtimes shipped inside the app – see [`runtimes`](#runtimes). |
@@ -1137,6 +1147,9 @@ overrides, then `dist`, then the development settings.
 | `stop_timeout_ms` | `runtime.shutdown_timeout_ms` | Grace period before a forced kill (Unix; Windows terminates the tree immediately) |
 | `requires` | `{}` | Runtime versions the service needs, e.g. `{ "python": ">=3.10", "java": ">=17" }`. Known runtimes: `python`, `node`, `java`, `dotnet`, `go`, `rust`. Checked by `openshell doctor` (error) and when the app starts (warning in the service's log). The frontend has the same field for its dev server (`"requires": { "node": ">=18" }`) |
 | `limits` | – | Resource limits for the whole process tree: `{ "memory_mb", "cpu_percent", "processes" }`. See [Resource limits](#resource-limits) |
+| `isolation` | `none` | `none`, `process` or `sandbox` – see [Isolation](#isolation) |
+| `sandbox` | – | Options for `isolation: sandbox`: `{ "write": ["data"], "network": "all" \| "local" \| "none" }` |
+| `container` | – | Run the service in a container (Podman or Docker) – see [Containers](#containers) |
 
 Version requirements: `>=3.10`, `>3`, `<=21`, `<4`, `=3.12.1`, `3.12` (same as `=3.12`, matches 3.12.x),
 `^1.2` (`>=1.2 <2`), `~1.2` (`>=1.2 <1.3`), combined with commas: `">=3.10, <3.13"`.
@@ -1148,11 +1161,17 @@ Version requirements: `>=3.10`, `>3`, `<=21`, `<4`, `=3.12.1`, `3.12` (same as `
   "limits": { "memory_mb": 512, "cpu_percent": 50, "processes": 8 } }
 ```
 
-| Limit | Meaning | Windows | macOS, Linux, Android |
-|---|---|---|---|
-| `memory_mb` | Resident memory of the whole tree (as in `openshell status`) | watchdog | watchdog |
-| `cpu_percent` | Percent of one core (`50` = half a core, `200` = two cores) | hard (job object CPU rate) | not supported – a warning is logged |
-| `processes` | Number of processes in the tree (protects against fork loops) | hard (job object) | watchdog |
+| Limit | Meaning | Windows | Linux with cgroup v2 | macOS, Android, Linux without cgroup v2 |
+|---|---|---|---|---|
+| `memory_mb` | Memory of the whole tree | watchdog | hard (`memory.max`, no swap) | watchdog |
+| `cpu_percent` | Percent of one core (`50` = half a core, `200` = two cores) | hard (job object CPU rate) | hard (`cpu.max`) | not supported – a warning is logged |
+| `processes` | Number of processes in the tree (protects against fork loops) | hard (job object) | hard (`pids.max`) | watchdog |
+
+On Linux, OpenShell puts each limited service into its own cgroup: in a delegated cgroup it may write to
+(`OPENSHELL_CGROUP=/sys/fs/cgroup/…`, or the parent of its own cgroup as with systemd's `DelegateSubgroup=`), or
+otherwise in a transient scope via `systemd-run --user --scope` (`systemd-run --scope` as root). The CPU limit
+needs the `cpu` controller to be delegated to the user's systemd instance (default on current distributions).
+A service that exceeds `memory_mb` there is stopped by the kernel's OOM killer and restarted per `restart`.
 
 *Hard* limits are enforced by the operating system: a process that wants more CPU is throttled, a process that
 would exceed the process count cannot start. The *watchdog* measures the tree every 2 seconds and stops a service
@@ -1161,6 +1180,49 @@ that is over its limit; the service is then restarted according to `restart` (cr
 briefly go past `memory_mb` before the next measurement stops it. What the current platform does is reported
 in `platform.limits` of `/v1/status` (`hard`, `watchdog` or `none` per limit). Note that on Windows a shell string
 command runs through `cmd.exe`, which counts as one process.
+
+### Isolation
+
+```json
+{ "name": "importer", "command": ["python", "import.py"], "isolation": "sandbox",
+  "sandbox": { "write": ["imports"], "network": "local" } }
+```
+
+| | `process` | `sandbox` (in addition to `process`) |
+|---|---|---|
+| all platforms | clean environment (only `PATH`, `HOME`, locale, system variables and the service's own `env` – no API keys or tokens of the shell's environment), private temp directory (`TMP`/`TEMP`/`TMPDIR` in the data directory) | writes only to the app's data directory, the service's temp directory and `sandbox.write` (relative to the project) |
+| Linux | `no_new_privs`, no core dumps | Landlock (Linux 5.13+): file writes; `network: local` / `none` need Linux 6.7+ (TCP connect only to the app's own service ports / none; the service may still listen on its port) |
+| macOS | no core dumps | `sandbox-exec` profile: file writes and outgoing network |
+| Windows | job object: no clipboard, global atoms, desktop switching, system settings, or handles of other processes | low integrity level: no writes to the user's files and registry; `network` is not restricted |
+
+A `sandbox` service does not start where the sandbox cannot be applied (fail closed). What the platform offers is
+reported as `platform.isolation` in `/v1/status`. Reading files is not restricted.
+
+### Containers
+
+For software that really needs a container, a service can run through Podman or Docker – the rest of the app
+stays native:
+
+```json
+{ "name": "db", "port": "auto",
+  "container": { "image": "postgres:17", "port": 5432, "volumes": ["pgdata:/var/lib/postgresql/data"] },
+  "env": { "POSTGRES_PASSWORD": "dev" }, "limits": { "memory_mb": 512 } }
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `image` | – | Image, e.g. `postgres:17` |
+| `port` | – | Port inside the container, published on `127.0.0.1:<service port>` |
+| `engine` | `auto` | `auto` (Podman if installed, else Docker), `podman`, `docker` |
+| `volumes` | `[]` | `host:container[:ro]`; `./dir` is relative to the project, a plain name is a named volume |
+| `args` | `[]` | Extra `run` arguments before the image |
+| `pull` | `missing` | `missing`, `always`, `never` |
+
+`command` (optional) becomes the container's command. The service's `env` is passed into the container (values
+are taken from the engine client's environment, so they do not appear in the process list); `127.0.0.1` /
+`localhost` in env values become `host.docker.internal`, and `PORT` is the container port. `limits` map to
+`--memory`, `--cpus` and `--pids-limit`. Stopping the service stops and removes the container; a container left
+over from a crash is removed on the next start. Health checks use the published port.
 
 Every process also receives `OPENSHELL=1`, `OPENSHELL_MODE`, `OPENSHELL_SERVICE`, `OPENSHELL_PROJECT_ROOT`,
 `OPENSHELL_CONTROL_URL`, `OPENSHELL_DATA_DIR` (writable per-app data directory – per user for installed apps; store
@@ -1205,16 +1267,17 @@ Everything except `enabled` is optional. Full guide: [remote-access.md](remote-a
 | `allow` | everyone | IP addresses / CIDR ranges that may connect, e.g. `["192.168.1.0/24", "100.64.0.0/10"]`. Loopback is always allowed |
 | `shared_token` | `true` | Accept the shared pairing token; `false` = only per-device tokens (`openshell remote pair <device>`) |
 | `rate_limit` | 120 / 10 / 5 | `{ "requests_per_minute": 120, "max_failed_auth": 10, "block_minutes": 5 }` per address; `0` switches a limit off |
-| `tls` | off | `{ "enabled": true }` with a self-signed certificate (clients pin its SHA-256 fingerprint), or `{ "enabled": true, "cert": "certs/fullchain.pem", "key": "certs/key.pem" }` |
-| `expose` | none | Services reachable on their own port: `[{ "service": "api", "port": 8080 }]` – see below |
+| `security` | `post-quantum` | `post-quantum`: TLS 1.3 with the hybrid `X25519MLKEM768` key exchange only, 256-bit ciphers, clients authenticate with proofs bound to the TLS connection (`openshell remote connect`), raw `tcp` exposure is not allowed. `compatible`: TLS optional, classical key exchange and bearer tokens accepted. See [remote-access.md](remote-access.md#post-quantum-security) |
+| `tls` | on with `post-quantum` | Self-signed certificate (clients pin its SHA-256 fingerprint), or `{ "cert": "certs/fullchain.pem", "key": "certs/key.pem" }`; `{ "enabled": false }` only with `security: compatible` |
+| `expose` | none | Services reachable from other devices: `[{ "service": "api", "port": 8080 }]` – see below |
 
 `expose[]` entries:
 
 | Field | Default | Description |
 |---|---|---|
 | `service` | – | Service name, or `frontend` |
-| `port` | – | Port other devices connect to (must differ from the gateway and control ports) |
-| `protocol` | `http` | `http` (websites, APIs; token login, TLS) or `tcp` (any protocol, e.g. PostgreSQL, Redis, MQTT) |
+| `port` | – | Port other devices connect to (must differ from the gateway and control ports; not used by `tunnel`) |
+| `protocol` | `http` | `http` (websites, APIs; token login, TLS), `tunnel` (any protocol, e.g. PostgreSQL, Redis, MQTT, through the gateway's post-quantum connection: `openshell remote tunnel <service>`) or `tcp` (own port, unencrypted; only with `security: compatible`) |
 | `auth` | `token` for `http` | `token`: pairing/device token as `Authorization: Bearer`, cookie, or once `?openshell_token=…` in the browser; `none`: no login (use `allow`). `tcp` is always `none` |
 | `allow` | `runtime.remote.allow` | Addresses / CIDR ranges for this port only |
 
@@ -1328,6 +1391,54 @@ Agents see each capability as a tool `cap_<name>` (developer profile), under its
 
 The main (or only) database is also exported as `DATABASE_URL=sqlite:///…`. Details:
 [building-blocks.md](building-blocks.md#database).
+
+## `plugins[]`
+
+A plugin is any program that speaks MCP over stdio – so every MCP server is a plugin. The shell starts it with the
+app and offers its tools as app functions named `<plugin>_<tool>`: agents (MCP and HTTP), paired devices and the
+frontend SDK (`OpenShell.invoke`) can call them with the plugin's permission scope, approvals and audit log.
+
+```json
+"plugins": [
+  { "name": "git", "command": ["uvx", "mcp-server-git"], "permission": "read" },
+  { "name": "notify", "command": "node plugins/notify.js", "events": true, "tools": ["send"] }
+]
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `name` | – | `[a-z0-9_]`; prefix of its tools |
+| `command`, `args`, `env`, `cwd` | – | How to start it (like services; `cwd` relative to the project) |
+| `permission` | `actions` | Scope an agent needs for the plugin's tools |
+| `events` | `false` | Send runtime events (service states, file changes) as `notifications/openshell/event` |
+| `tools` | all | Only these tools |
+| `description` | – | Shown in `/v1/status` |
+
+The plugin's stderr goes to the app's logs (`plugin:<name>`); a plugin that exits is started again on its next call.
+
+## Deep links
+
+```json
+"app": { "name": "Notes", "url_schemes": ["notes"] }
+```
+
+Installed apps register their schemes (Windows: per user in the registry; Linux: a `.desktop` handler; macOS:
+`CFBundleURLTypes` in the app bundle). Opening `notes://note/42` starts the app or hands the link to the running
+window. The frontend receives it with `OpenShell.onDeepLink(url => …)`; `await OpenShell.deepLink()` returns the
+link that started the app. `openshell open notes://note/42` simulates it during development. Links of other
+schemes are rejected.
+
+## `package` (updates)
+
+Besides the installer settings in [installers.md](installers.md):
+
+| Field | Default | Description |
+|---|---|---|
+| `update_url` | – | `downloads.json` of the newest release (a feed from `openshell release manifest` or `openshell push`) |
+| `trusted_keys` | `[]` | Public keys (`osk1:…`, `openshell keys show`) whose signatures this app accepts for updates |
+| `auto_update` | `notify` | `notify`: report new versions; `install`: download a newer signed bundle, verify it against `trusted_keys` and install it at the next start (keeps the app's data); `off` |
+
+Bundles are signed with hybrid ML-DSA-65 + Ed25519 signatures – see [distribution.md](distribution.md).
 
 ## TOML
 
@@ -1939,6 +2050,83 @@ not part of OpenShell – you need your own.
 
 
 ================================================================================
+FILE: docs/distribution.md
+================================================================================
+
+# Distribution: signed bundles, feeds and updates
+
+A portable app bundle (`.osapp`, `openshell package --target bundle`) runs unchanged on every OpenShell host. This
+page covers how to publish bundles, how other devices install them, and how installed apps update themselves –
+without trusting the network in between.
+
+## Keys and signatures
+
+```bash
+openshell keys generate        # ~/.openshell/keys/signing.key, prints the public key osk1:…
+openshell keys show            # the public key again
+```
+
+Signatures are **hybrid and post-quantum**: ML-DSA-65 (NIST FIPS 204) *and* Ed25519; a bundle is accepted only if
+both verify. They cover the bundle's identifier, version, SHA-256 and size. `openshell package --target bundle`
+and `openshell push` sign automatically when a key is available (`OPENSHELL_SIGNING_KEY` – the key itself or
+`@path` – for CI, else `~/.openshell/keys/signing.key`); `openshell sign <file.osapp>` signs an existing bundle.
+The signature is stored next to the bundle as `<file>.osapp.sig` and embedded in `downloads.json`.
+
+Keep the signing key secret and backed up: installed apps only accept updates signed with a key they trust.
+
+## Feeds: publish with `openshell push`
+
+A feed is a directory with bundles and a `downloads.json` – on a web server it is a download page and an update
+feed at the same time.
+
+```bash
+openshell push /srv/www/notes                           # build, sign and copy into a directory
+openshell push https://files.example.com/notes/ --header "Authorization: Bearer …"   # HTTP PUT
+openshell push ./feed --bundle dist/notes-1.2.0.osapp   # an existing bundle
+```
+
+`push` merges the new bundle into the feed's `downloads.json` (other files of a release, such as installers from
+`openshell release manifest`, stay listed).
+
+## Install with `openshell pull`
+
+```bash
+openshell trust add osk1:… --name "Notes Inc."           # once per publisher
+openshell pull https://files.example.com/notes/downloads.json
+openshell pull https://files.example.com/notes/notes-1.2.0.osapp --start
+openshell pull ./notes-1.2.0.osapp --trust osk1:…        # trust a key for this pull only
+```
+
+`pull` downloads into a content-addressed store (`~/.openshell/store/sha256/<hash>.osapp`), checks the SHA-256
+announced by the feed, verifies the signature and that the key is trusted, and installs the bundle into
+`~/.openshell/apps/<identifier>` (an existing version is replaced atomically; the app's data in `.openshell/` is
+kept). Unsigned bundles are refused unless you pass `--allow-unsigned` (only for bundles you built yourself);
+`openshell trust list` / `remove` manage trusted keys.
+
+## Automatic updates
+
+```json
+"package": {
+  "update_url": "https://files.example.com/notes/downloads.json",
+  "trusted_keys": ["osk1:…"],
+  "auto_update": "install"
+}
+```
+
+| `auto_update` | Behaviour |
+|---|---|
+| `notify` (default) | `GET /v1/update` and `openshell update` report a newer version |
+| `install` | A minute after start and then every six hours, an installed bundle checks the feed, downloads a newer bundle, verifies it against **its own** `trusted_keys` and keeps it; it is installed at the next start (no files change under a running app). The desktop shows a notification |
+| `off` | No checks |
+
+`openshell update --install` does the same on demand (immediately if the app is not running). A staged update is
+verified again before it is installed; one that does not verify is discarded. `POST /v1/update/stage` triggers the
+download through the control API.
+
+Native installers (NSIS, MSI, DMG, …) are listed in the same feed; `openshell update` shows their download link.
+
+
+================================================================================
 FILE: docs/platforms.md
 ================================================================================
 
@@ -2197,7 +2385,7 @@ FILE: docs/cli.md
 
 Global option: `-p, --project <dir>` – project directory (default: current directory or the nearest parent with an
 `openshell.json`). Environment: `OPENSHELL_LOG` (log filter, e.g. `debug`), `OPENSHELL_DESKTOP` (path of the desktop
-binary), `OPENSHELL_WORKER_THREADS` (Tokio worker threads of the CLI and the headless shell, default `min(cores, 4)`), `NO_COLOR`, `OPENSHELL_APPS_DIR` (installed bundles), `OPENSHELL_ANDROID_MODE` (`termux` / `app`, see
+binary), `OPENSHELL_WORKER_THREADS` (Tokio worker threads of the CLI and the headless shell, default `min(cores, 4)`), `NO_COLOR`, `OPENSHELL_HOME` (default `~/.openshell`: installed apps, keys, trusted keys, bundle store), `OPENSHELL_APPS_DIR` (installed bundles), `OPENSHELL_SIGNING_KEY` (bundle signing key or `@path`, for CI), `OPENSHELL_CGROUP` (a delegated cgroup v2 directory for limits on Linux), `OPENSHELL_ANDROID_MODE` (`termux` / `app`, see
 [platforms.md](platforms.md#termux-apps-on-the-phone)).
 
 ## Project setup
@@ -2215,9 +2403,14 @@ binary), `OPENSHELL_WORKER_THREADS` (Tokio worker threads of the CLI and the hea
 | `openshell package [-t nsis\|msi\|dmg\|deb\|…\|bundle] [-o dir] [--skip-build]` | Build a native installer, or with `-t bundle` the portable app bundle (`.osapp`, also on Android/Termux) – see [installers.md](installers.md). |
 | `openshell release workflow [--force]` | Write `.github/workflows/openshell-release.yml`: a tag push builds Windows, macOS, Linux installers and the `.osapp` bundle and publishes them with a download page. |
 | `openshell release manifest [dir] [--base-url <url>]` | Write `downloads.json` (platform, file, size, SHA-256) and a download page (`index.html`) for the files in `dir` (default `dist`). |
-| `openshell install <file.osapp> [--start]` | Install an app bundle into `~/.openshell/apps/<identifier>` (`OPENSHELL_APPS_DIR`); app data survives updates. |
+| `openshell install <file.osapp> [--start]` | Install an app bundle into `~/.openshell/apps/<identifier>` (`OPENSHELL_APPS_DIR`); app data survives updates. A `<file>.sig` next to it is verified. |
+| `openshell pull <url\|file\|…/downloads.json> [--trust osk1:…] [--allow-unsigned] [--start]` | Download (content-addressed store), verify the post-quantum signature against trusted keys, install. See [distribution.md](distribution.md). |
+| `openshell push <dir\|https://…> [--bundle file] [--header "Name: value"]` | Build and sign this app's bundle (or `--bundle`) and publish it into a feed (directory or HTTP PUT) with `downloads.json`. |
+| `openshell keys generate [--out file] [--force]` / `openshell keys show` | Signing key (ML-DSA-65 + Ed25519) for bundles and updates; prints the public key `osk1:…`. |
+| `openshell sign <file.osapp> [--key file]` | Sign a bundle: writes `<file>.sig`. |
+| `openshell trust add <osk1:…> [--name n]` / `trust list` / `trust remove <name\|id>` | Keys whose bundles `openshell pull` accepts. |
 | `openshell apps` | List installed app bundles. |
-| `openshell update` | Check `package.update_url` for a newer release and print the download for this system. |
+| `openshell update [--install]` | Check `package.update_url` for a newer release and print the download for this system. `--install`: download and verify a newer signed bundle and install it (at the next start if the app runs). |
 | `openshell runtime` | Bundled runtimes: declared, installed version, `requires` checks. |
 | `openshell runtime add <python\|node\|java> [version] [--path dir] [--no-install]` | Declare a runtime in `runtimes` and download it into the project (see [configuration.md](configuration.md#runtimes)). |
 | `openshell runtime install [name] [--force] [--locked \| --update]` | Download the declared runtimes for this system (checksums verified; installed ones are skipped) and pin them in `openshell.lock`. `--locked` installs only pinned files (CI), `--update` re-resolves the newest matching version. See [configuration.md](configuration.md#openshelllock). |
@@ -2248,6 +2441,10 @@ binary), `OPENSHELL_WORKER_THREADS` (Tokio worker threads of the CLI and the hea
 | `openshell remote devices` | Paired devices with last use. |
 | `openshell remote revoke <device>` | Revoke one device's token. |
 | `openshell remote unblock <address>` | Lift the block of an address after too many failed logins. |
+| `openshell remote connect --pairing <uri\|@file>` | On another device: MCP server over stdio for local agents, connected to the remote app with post-quantum TLS and channel-bound login (`OPENSHELL_REMOTE` instead of `--pairing`; `--compatible` for gateways in `security: compatible`). |
+| `openshell remote tunnel <service> --pairing <uri\|@file> [--port 5433] [--bind 127.0.0.1]` | Forward a local port to a service the remote app exposes as `tunnel`. |
+| `openshell remote check --pairing <uri\|@file> [--json]` | Show the negotiated key exchange (`X25519MLKEM768`), cipher and whether both sides proved the pairing secret. |
+| `openshell open <url>` | Hand a deep link (`app.url_schemes`) to the running app. |
 | `openshell lifecycle <foreground\|background\|low-memory>` | Simulate a mobile lifecycle event, e.g. to test `"background": "pause"`. |
 
 ## Agents
@@ -2315,6 +2512,8 @@ await OpenShell.db.schema("notes")                                   // read
 
 // the app's functions (capabilities) – the same ones agents use
 await OpenShell.invoke("summarize_notes", { limit: 10 })            // the capability's own scope
+OpenShell.onDeepLink((url) => router.open(url))                     // app.url_schemes: myapp://…
+await OpenShell.deepLink()                                         // the link that started the app
 
 const unregister = OpenShell.agent.registerAction(name, { description, input_schema, permission }, handler)
 OpenShell.agent.unregisterAction(name)
@@ -2410,6 +2609,7 @@ profile `/mcp` and `/v1/tools` – with the session's scopes. With `agents.enabl
 | `GET /v1/agents` | admin | Effective agent permissions: `enabled`, `granted`, `by_mode`, `approval_required`, `sdk_permissions`, `sessions` and `devices` with their effective scopes |
 | `GET /v1/ui/bridge` | app or admin | WebSocket for `bridge.js` |
 | `GET /v1/sdk/info` | app | App info and SDK permissions |
+| `GET /v1/sdk/deep-link` | app | `{url}` – the deep link that started or last opened the app |
 | `POST /v1/sdk/call/{tool}` | app | Call a tool with the **SDK** policy |
 | `POST /v1/lifecycle` | admin | App lifecycle from the host: `{ "kind": "foreground" \| "background" \| "low_memory" }`, `{ "kind": "power_save", "enabled": true }`, `{ "kind": "network", "connected": true, "metered": false }` → paused/resumed services and `keep_alive` |
 | `GET /v1/remote` | admin | Remote gateway: `enabled`, `urls`, `mcp_url`, shared `token` (if `shared_token`), `tls_fingerprint`, `allow`, `exposed`, `devices`, `blocked`, `pairing_uri` |
@@ -2417,10 +2617,16 @@ profile `/mcp` and `/v1/tools` – with the session's scopes. With `agents.enabl
 | `POST /v1/remote/devices` | admin | Pair a device: `{"name":"laptop","scopes":["read"]}` → its `token` (only in this answer) and `pairing_uri` |
 | `POST /v1/remote/devices/{name}/revoke` | admin | Revoke a device's token |
 | `POST /v1/remote/unblock` | admin | `{"address":"192.168.1.7"}` – lift a lockout |
-| `GET /v1/update` | admin | `{configured, update: {current, latest, available, download, page}}` from `package.update_url` |
+| `GET /v1/update` | admin | `{configured, update: {current, latest, available, download, page}, auto_update, staged}` from `package.update_url`; `staged` is a verified version waiting for the next start |
+| `POST /v1/update/stage` | admin | Download and verify a newer signed bundle now (`{staged: "1.2.0"}` or `null`); installed at the next start |
+| `POST /v1/deep-link` | admin | `{"url":"myapp://…"}` – hand a deep link to the app (second launch, `openshell open`); only `app.url_schemes` |
 
-The optional remote gateway (`runtime.remote`) is a separate listener with `GET /v1/health`, `GET /v1/remote/info`
-and `POST /mcp/app` only, authorised with the shared or a device token – see [remote-access.md](remote-access.md).
+The optional remote gateway (`runtime.remote`) is a separate listener with `GET /v1/health`, `GET /v1/remote/info`,
+`POST /mcp/app` and `GET /v1/tunnel/{service}` only, authorised with the shared or a device token – by default as a
+channel-bound proof over post-quantum TLS – see [remote-access.md](remote-access.md#post-quantum-security).
+
+`/v1/status` also reports `plugins` (name, tools, running) and, under `platform`, `limits` and `isolation` (what
+this platform enforces for `services[].limits` and `services[].isolation`).
 
 ## Example
 

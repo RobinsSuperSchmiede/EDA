@@ -42,9 +42,21 @@ pub fn file_name(project: &Project) -> String {
 
 /// Write the bundle of `project` into `out_dir`; returns its path.
 pub fn create(project: &Project, out_dir: &Path) -> Result<PathBuf> {
-    let files = openshell_config::package_files(project)?;
     std::fs::create_dir_all(out_dir)?;
+    // never pack the output directory or other bundles: the bundle being written would read
+    // itself and grow without end
+    let out_abs = std::fs::canonicalize(out_dir).unwrap_or_else(|_| out_dir.to_path_buf());
+    let files: Vec<String> = openshell_config::package_files(project)?
+        .into_iter()
+        .filter(|rel| {
+            let abs = project.root.join(rel);
+            let abs = std::fs::canonicalize(&abs).unwrap_or(abs);
+            !abs.starts_with(&out_abs) && !rel.ends_with(".osapp") && !rel.ends_with(".osapp.sig")
+        })
+        .collect();
     let path = out_dir.join(file_name(project));
+    // a signature of an earlier build of the same version no longer fits
+    let _ = std::fs::remove_file(crate::sign::sig_path(&path));
     let manifest = BundleManifest {
         format: 1,
         app: project.config.app.name.clone(),
@@ -54,7 +66,9 @@ pub fn create(project: &Project, out_dir: &Path) -> Result<PathBuf> {
         openshell: env!("CARGO_PKG_VERSION").into(),
         files: files.len(),
     };
-    let file = std::fs::File::create(&path).with_context(|| format!("cannot create {}", path.display()))?;
+    let partial = path.with_extension("osapp.part");
+    let file =
+        std::fs::File::create(&partial).with_context(|| format!("cannot create {}", partial.display()))?;
     let mut zip = zip::ZipWriter::new(file);
     let options =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
@@ -68,6 +82,7 @@ pub fn create(project: &Project, out_dir: &Path) -> Result<PathBuf> {
         std::io::copy(&mut f, &mut zip)?;
     }
     zip.finish()?;
+    std::fs::rename(&partial, &path).with_context(|| format!("cannot write {}", path.display()))?;
     Ok(path)
 }
 
@@ -108,8 +123,16 @@ pub fn apps_dir() -> PathBuf {
     if let Ok(d) = std::env::var("OPENSHELL_APPS_DIR") {
         return PathBuf::from(d);
     }
+    openshell_home().join("apps")
+}
+
+/// `~/.openshell` (or `OPENSHELL_HOME`): installed apps, keys, trusted keys, the bundle store.
+pub fn openshell_home() -> PathBuf {
+    if let Some(d) = std::env::var_os("OPENSHELL_HOME") {
+        return PathBuf::from(d);
+    }
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).unwrap_or_default();
-    PathBuf::from(home).join(".openshell").join("apps")
+    PathBuf::from(home).join(".openshell")
 }
 
 /// Unpack a bundle into `apps_dir/<identifier>/`. An older version there is replaced; the
@@ -132,14 +155,31 @@ pub fn install(bundle: &Path, apps_dir: &Path) -> Result<(BundleManifest, PathBu
     zip.extract(&staging).context("cannot unpack the bundle")?;
     let _ = std::fs::remove_file(staging.join(MANIFEST));
     std::fs::write(staging.join(MANIFEST), serde_json::to_vec_pretty(&manifest)?)?;
-    if target.exists() {
-        let state = target.join(".openshell");
-        if state.is_dir() {
-            std::fs::rename(&state, staging.join(".openshell")).context("cannot keep the app's data")?;
-        }
-        std::fs::remove_dir_all(&target).with_context(|| format!("cannot replace {}", target.display()))?;
+    if !target.exists() {
+        std::fs::rename(&staging, &target)?;
+        return Ok((manifest, target));
     }
-    std::fs::rename(&staging, &target)?;
+    // move the old version aside as a whole first: if anything still uses it (a running app, a
+    // shell inside it) nothing has been changed yet
+    let backup = apps_dir.join(format!(".{id}.old"));
+    if backup.exists() {
+        std::fs::remove_dir_all(&backup)?;
+    }
+    if let Err(e) = std::fs::rename(&target, &backup) {
+        let _ = std::fs::remove_dir_all(&staging);
+        bail!("cannot replace {} (is the app or a terminal using it?): {e}", target.display());
+    }
+    let state = backup.join(".openshell");
+    let moved_state = state.is_dir() && std::fs::rename(&state, staging.join(".openshell")).is_ok();
+    if let Err(e) = std::fs::rename(&staging, &target) {
+        // roll back: the old version with its data
+        if moved_state {
+            let _ = std::fs::rename(staging.join(".openshell"), &state);
+        }
+        let _ = std::fs::rename(&backup, &target);
+        bail!("cannot install the new version: {e}");
+    }
+    let _ = std::fs::remove_dir_all(&backup);
     Ok((manifest, target))
 }
 

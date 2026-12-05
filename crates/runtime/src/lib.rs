@@ -19,6 +19,7 @@
 //! agent layer all drive the same [`Runtime`].
 
 mod health;
+pub mod isolate;
 pub mod logs;
 mod metrics;
 mod plan;

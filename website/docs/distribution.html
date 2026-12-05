@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en" data-theme="green" data-surface="tinted" data-header="fade" data-field="off" data-motion="on">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Distribution: signed bundles, feeds and updates – OpenShell docs</title>
+    <meta name="description" content="Signed bundles (ML-DSA-65 + Ed25519), openshell pull / push, feeds and automatic updates." />
+    <meta name="theme-color" content="#0f3624" />
+    <link rel="icon" href="../assets/logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;450;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../assets/site.css" />
+    <link rel="stylesheet" href="../assets/pages.css" />
+  </head>
+  <body data-page="docs" class="page docs-page">
+    <!-- chrome:header -->
+    <div class="top-fade" aria-hidden="true"></div>
+    <header class="top" id="top-bar">
+      <div class="top-inner">
+        <a class="brand" href="../index.html"><img src="../assets/logo.png" alt="" />OpenShell</a>
+        <nav class="top-nav" id="top-nav" aria-label="Main">
+          <a href="../use.html">Users</a>
+          <a href="../teams.html">Teams</a>
+          <a href="../developers.html">Developers</a>
+          <a href="../agents.html">AI agents</a>
+          <a href="../docs/index.html" aria-current="page">Docs</a>
+        </nav>
+        <div class="top-end">
+          <button class="nav-toggle btn btn--sm" type="button" id="nav-toggle" aria-expanded="false" aria-controls="top-nav">Menu</button>
+          <a class="cta cta--sm" href="../download.html"><span>Download</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
+        </div>
+      </div>
+    </header>
+    <!-- /chrome:header -->
+
+    <main class="docs">
+      <aside class="docs-nav" id="docs-nav"><div class="docs-search"><input type="search" id="doc-search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs" /><div class="search-results" id="search-results" hidden></div></div><nav aria-label="Documentation"><a class="docs-home" href="index.html">Overview</a><h4>Overview</h4><a href="whitepaper.html">White paper</a><h4>Learn</h4><a href="getting-started.html">Getting started</a><a href="tutorial.html">Tutorial</a><a href="building-blocks.html">Building blocks</a><a href="languages.html">Languages</a><h4>Reference</h4><a href="configuration.html">Configuration</a><a href="cli.html">CLI</a><a href="sdk.html">Frontend SDK</a><a href="control-api.html">Control API</a><h4>Ship and run</h4><a href="installers.html">Installers and releases</a><a href="platforms.html">Platforms</a><a href="distribution.html" aria-current="page">Distribution and updates</a><a href="remote-access.html">Remote access</a><a href="android-app.html">Android app</a><h4>AI agents</h4><a href="agents.html">Agent Interaction Layer</a><a href="ai.html">AI material</a><a href="ai-app-development.html">Building apps with AI</a><h4>Project</h4><a href="architecture.html">Architecture</a><a href="platform-milestones.html">Platform milestones</a><a href="roadmap.html">Roadmap</a><a href="changelog.html">Changelog</a><a href="security.html">Security policy</a><a href="contributing.html">Contributing</a></nav></aside>
+      <article class="prose" data-source="docs/distribution.md">
+        <div class="crumbs"><a href="index.html">Docs</a><span>/</span><span>Ship and run</span></div>
+        <h1 id="distribution-signed-bundles-feeds-and-updates">Distribution: signed bundles, feeds and updates</h1>
+<p>A portable app bundle (<code>.osapp</code>, <code>openshell package --target bundle</code>) runs unchanged on every OpenShell host. This
+page covers how to publish bundles, how other devices install them, and how installed apps update themselves –
+without trusting the network in between.</p>
+<h2 id="keys-and-signatures">Keys and signatures<a class="anchor" href="#keys-and-signatures" aria-label="Link to this section">#</a></h2>
+<div class="codeblock" data-lang="bash"><pre><code>openshell keys generate        <span class="tc"># ~/.openshell/keys/signing.key, prints the public key osk1:…</span>
+openshell keys show            <span class="tc"># the public key again</span></code></pre></div>
+<p>Signatures are <strong>hybrid and post-quantum</strong>: ML-DSA-65 (NIST FIPS 204) <em>and</em> Ed25519; a bundle is accepted only if
+both verify. They cover the bundle's identifier, version, SHA-256 and size. <code>openshell package --target bundle</code>
+and <code>openshell push</code> sign automatically when a key is available (<code>OPENSHELL_SIGNING_KEY</code> – the key itself or
+<code>@path</code> – for CI, else <code>~/.openshell/keys/signing.key</code>); <code>openshell sign &lt;file.osapp&gt;</code> signs an existing bundle.
+The signature is stored next to the bundle as <code>&lt;file&gt;.osapp.sig</code> and embedded in <code>downloads.json</code>.</p>
+<p>Keep the signing key secret and backed up: installed apps only accept updates signed with a key they trust.</p>
+<h2 id="feeds-publish-with-openshell-push">Feeds: publish with <code>openshell push</code><a class="anchor" href="#feeds-publish-with-openshell-push" aria-label="Link to this section">#</a></h2>
+<p>A feed is a directory with bundles and a <code>downloads.json</code> – on a web server it is a download page and an update
+feed at the same time.</p>
+<div class="codeblock" data-lang="bash"><pre><code>openshell push /srv/www/notes                           <span class="tc"># build, sign and copy into a directory</span>
+openshell push https://files.example.com/notes/ --header "Authorization: Bearer …"   <span class="tc"># HTTP PUT</span>
+openshell push ./feed --bundle dist/notes-1.2.0.osapp   <span class="tc"># an existing bundle</span></code></pre></div>
+<p><code>push</code> merges the new bundle into the feed's <code>downloads.json</code> (other files of a release, such as installers from
+<code>openshell release manifest</code>, stay listed).</p>
+<h2 id="install-with-openshell-pull">Install with <code>openshell pull</code><a class="anchor" href="#install-with-openshell-pull" aria-label="Link to this section">#</a></h2>
+<div class="codeblock" data-lang="bash"><pre><code>openshell trust add osk1:… --name "Notes Inc."           <span class="tc"># once per publisher</span>
+openshell pull https://files.example.com/notes/downloads.json
+openshell pull https://files.example.com/notes/notes-1.2.0.osapp --start
+openshell pull ./notes-1.2.0.osapp --trust osk1:…        <span class="tc"># trust a key for this pull only</span></code></pre></div>
+<p><code>pull</code> downloads into a content-addressed store (<code>~/.openshell/store/sha256/&lt;hash&gt;.osapp</code>), checks the SHA-256
+announced by the feed, verifies the signature and that the key is trusted, and installs the bundle into
+<code>~/.openshell/apps/&lt;identifier&gt;</code> (an existing version is replaced atomically; the app's data in <code>.openshell/</code> is
+kept). Unsigned bundles are refused unless you pass <code>--allow-unsigned</code> (only for bundles you built yourself);
+<code>openshell trust list</code> / <code>remove</code> manage trusted keys.</p>
+<h2 id="automatic-updates">Automatic updates<a class="anchor" href="#automatic-updates" aria-label="Link to this section">#</a></h2>
+<div class="codeblock" data-lang="json"><pre><code><span class="tk">"package"</span>: {
+  <span class="tk">"update_url"</span>: <span class="ts">"https://files.example.com/notes/downloads.json"</span>,
+  <span class="tk">"trusted_keys"</span>: [<span class="ts">"osk1:…"</span>],
+  <span class="tk">"auto_update"</span>: <span class="ts">"install"</span>
+}</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th><code>auto_update</code></th><th>Behaviour</th></tr></thead><tbody><tr><td><code>notify</code> (default)</td><td><code>GET /v1/update</code> and <code>openshell update</code> report a newer version</td></tr><tr><td><code>install</code></td><td>A minute after start and then every six hours, an installed bundle checks the feed, downloads a newer bundle, verifies it against <strong>its own</strong> <code>trusted_keys</code> and keeps it; it is installed at the next start (no files change under a running app). The desktop shows a notification</td></tr><tr><td><code>off</code></td><td>No checks</td></tr></tbody></table></div>
+<p><code>openshell update --install</code> does the same on demand (immediately if the app is not running). A staged update is
+verified again before it is installed; one that does not verify is discarded. <code>POST /v1/update/stage</code> triggers the
+download through the control API.</p>
+<p>Native installers (NSIS, MSI, DMG, …) are listed in the same feed; <code>openshell update</code> shows their download link.</p>
+        <div class="edit"><a href="https://github.com/RobinsSuperSchmiede/EDA/blob/main/docs/distribution.md" rel="noopener">View this page on GitHub</a></div>
+      </article>
+      <aside class="docs-toc"><h4>On this page</h4><a class="l2" href="#keys-and-signatures">Keys and signatures</a><a class="l2" href="#feeds-publish-with-openshell-push">Feeds: publish with openshell push</a><a class="l2" href="#install-with-openshell-pull">Install with openshell pull</a><a class="l2" href="#automatic-updates">Automatic updates</a></aside>
+    </main>
+
+    <!-- chrome:footer -->
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="foot-grid">
+          <div class="foot-brand">
+            <a class="brand" href="../index.html"><img src="../assets/logo.png" alt="" />OpenShell</a>
+            <p>The app runtime that turns a web app and its backend into one desktop app. Free and open source under the MIT licence. Alpha, v0.3.0.</p>
+          </div>
+          <div>
+            <h4>Product</h4>
+            <a href="../download.html">Download</a>
+            <a href="../use.html">For users</a>
+            <a href="../teams.html">For teams</a>
+            <a href="../developers.html">For developers</a>
+            <a href="../agents.html">For AI agents</a>
+          </div>
+          <div>
+            <h4>Documentation</h4>
+            <a href="../docs/whitepaper.html">White paper</a>
+            <a href="../docs/getting-started.html">Getting started</a>
+            <a href="../docs/configuration.html">Configuration</a>
+            <a href="../docs/cli.html">CLI</a>
+            <a href="../docs/platforms.html">Platforms</a>
+            <a href="../docs/remote-access.html">Remote access</a>
+            <a href="../docs/index.html">All docs</a>
+          </div>
+          <div>
+            <h4>Project</h4>
+            <a href="https://github.com/RobinsSuperSchmiede/EDA">GitHub</a>
+            <a href="../docs/changelog.html">Changelog</a>
+            <a href="../docs/roadmap.html">Roadmap</a>
+            <a href="../docs/security.html">Security</a>
+            <a href="../docs/contributing.html">Contributing</a>
+            <a href="https://github.com/RobinsSuperSchmiede/EDA/blob/main/llms.txt">llms.txt</a>
+          </div>
+        </div>
+        <div class="foot-bottom">
+          <span>© OpenShell contributors · MIT</span>
+          <a class="right" href="#top-bar">Back to top ↑</a>
+        </div>
+      </div>
+    </footer>
+    <!-- /chrome:footer -->
+
+    <script src="../assets/search-index.js"></script>
+    <script src="../assets/site.js"></script>
+    <script src="../assets/pages.js"></script>
+  </body>
+</html>

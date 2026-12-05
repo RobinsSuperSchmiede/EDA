@@ -28,6 +28,8 @@ Everything an app must do – nothing more:
 | 8 | Keep `"agents": { "enabled": true }` when the app offers functions to agents – the agent layer is **opt-in** (off without it). | Agents, `openshell call` and UI automation need it. |
 | 9 | Declare runtime versions with `"requires"` (`{ "python": ">=3.10" }`); ship runtimes with `openshell runtime add python\|node\|java` and commit `openshell.lock`. | `openshell doctor` catches version problems; users need not install anything; every build ships the same runtime. |
 | 10 | Give heavy or untrusted workers `"limits": { "memory_mb": 512, "cpu_percent": 50 }` instead of hoping they behave. | A runaway worker is restarted instead of freezing the user's machine. |
+| 11 | Run services that process untrusted input with `"isolation": "sandbox"`; use `"container"` only for software that needs one. | A compromised service cannot write the user's files; the app stays native. |
+| 12 | Add existing MCP servers as `plugins` instead of writing glue code. | Their tools become app functions with permissions and audit. |
 
 ## Workflow
 

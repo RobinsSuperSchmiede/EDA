@@ -83,6 +83,7 @@ pub fn validate(config: &Config) -> Vec<Issue> {
             issues.push(Issue::error(format!("{p}.name"), format!("duplicate service `{}`", s.name)));
         }
         match (&s.command, s.external) {
+            (None, false) if s.container.is_some() => {}
             (None, false) => issues.push(Issue::error(
                 format!("{p}.command"),
                 "a service needs a `command` (or `external: true` with a `url`/`healthcheck`)",
@@ -150,6 +151,126 @@ pub fn validate(config: &Config) -> Vec<Issue> {
                 issues.push(Issue::error(format!("{p}.limits.processes"), "must be at least 1"));
             }
         }
+        if let Some(c) = &s.container {
+            if s.external {
+                issues.push(Issue::error(
+                    format!("{p}.container"),
+                    "an external service cannot run in a container",
+                ));
+            }
+            if c.image.trim().is_empty() || c.image.contains(char::is_whitespace) {
+                issues.push(Issue::error(
+                    format!("{p}.container.image"),
+                    "must be an image name like `postgres:17`",
+                ));
+            }
+            if c.port.is_some() && s.port.is_none() {
+                issues.push(Issue::error(
+                    format!("{p}.port"),
+                    "set `port` (for example `auto`): the container's port is published there",
+                ));
+            }
+            for (j, v) in c.volumes.iter().enumerate() {
+                if !v.contains(':') {
+                    issues.push(Issue::error(
+                        format!("{p}.container.volumes[{j}]"),
+                        "expected `host:container[:ro]`",
+                    ));
+                }
+            }
+            if s.isolation.is_some() {
+                issues.push(Issue::warning(
+                    format!("{p}.isolation"),
+                    "ignored: a container is isolated by the container engine",
+                ));
+            }
+            if s.build.is_some() || s.setup.is_some() {
+                issues.push(Issue::warning(
+                    format!("{p}.container"),
+                    "`build` and `setup` run on the host, not in the container",
+                ));
+            }
+        }
+        if s.sandbox.is_some() && s.isolation != Some(IsolationLevel::Sandbox) {
+            issues.push(Issue::warning(format!("{p}.sandbox"), "ignored unless `isolation` is `sandbox`"));
+        }
+        if s.external && s.isolation.is_some_and(|i| i != IsolationLevel::None) {
+            issues.push(Issue::warning(format!("{p}.isolation"), "ignored for external services"));
+        }
+        if let Some(sb) = &s.sandbox {
+            for (j, w) in sb.write.iter().enumerate() {
+                if w.trim().is_empty() {
+                    issues.push(Issue::error(format!("{p}.sandbox.write[{j}]"), "must not be empty"));
+                }
+            }
+        }
+    }
+
+    // --- plugins ------------------------------------------------------------
+    let mut plugin_names = BTreeSet::new();
+    for (i, p) in config.plugins.iter().enumerate() {
+        let path = format!("plugins[{i}]");
+        if p.name.is_empty()
+            || !p.name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        {
+            issues.push(Issue::error(format!("{path}.name"), "use lowercase letters, digits and `_`"));
+        }
+        if !plugin_names.insert(p.name.clone()) {
+            issues.push(Issue::error(format!("{path}.name"), format!("duplicate plugin `{}`", p.name)));
+        }
+        if p.command.is_empty() {
+            issues.push(Issue::error(format!("{path}.command"), "must not be empty"));
+        }
+    }
+
+    // --- deep links ---------------------------------------------------------
+    const RESERVED: &[&str] = &[
+        "http",
+        "https",
+        "file",
+        "ftp",
+        "mailto",
+        "javascript",
+        "data",
+        "about",
+        "blob",
+        "ws",
+        "wss",
+        "openshell",
+    ];
+    for (i, s) in config.app.url_schemes.iter().enumerate() {
+        let valid = s.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+            && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+-.".contains(c));
+        if !valid {
+            issues.push(Issue::error(
+                format!("app.url_schemes[{i}]"),
+                "lowercase letters, digits, `+`, `-`, `.`, starting with a letter (e.g. `myapp`)",
+            ));
+        } else if RESERVED.contains(&s.as_str()) {
+            issues.push(Issue::error(format!("app.url_schemes[{i}]"), format!("`{s}` is reserved")));
+        }
+    }
+
+    // --- updates ------------------------------------------------------------
+    let pkg = &config.package;
+    for (i, k) in pkg.trusted_keys.iter().enumerate() {
+        if !(k.starts_with("osk1:") && k.split(':').count() == 3) {
+            issues.push(Issue::error(
+                format!("package.trusted_keys[{i}]"),
+                "expected a public key `osk1:…` (`openshell keys show`)",
+            ));
+        }
+    }
+    if pkg.auto_update == AutoUpdate::Install {
+        if pkg.update_url.is_none() {
+            issues.push(Issue::error("package.auto_update", "`install` needs `package.update_url`"));
+        }
+        if pkg.trusted_keys.is_empty() {
+            issues.push(Issue::error(
+                "package.auto_update",
+                "`install` needs `package.trusted_keys`: updates are only installed when they are signed",
+            ));
+        }
     }
 
     // --- remote access ------------------------------------------------------
@@ -177,6 +298,18 @@ pub fn validate(config: &Config) -> Vec<Issue> {
         }
     };
     check_allow(&remote.allow, "runtime.remote.allow", &mut issues);
+    if remote.post_quantum() && remote.tls.enabled == Some(false) {
+        issues.push(Issue::error(
+            "runtime.remote.tls.enabled",
+            "`security: post-quantum` needs TLS; remove `enabled: false` or set `security: compatible`",
+        ));
+    }
+    if remote.enabled && !remote.tls_enabled() {
+        issues.push(Issue::warning(
+            "runtime.remote.tls",
+            "TLS is off: tokens and data cross the network unencrypted",
+        ));
+    }
     if remote.tls.cert.is_some() != remote.tls.key.is_some() {
         issues
             .push(Issue::error("runtime.remote.tls", "set both `cert` and `key`, or neither (self-signed)"));
@@ -193,7 +326,14 @@ pub fn validate(config: &Config) -> Vec<Issue> {
         if e.service != FRONTEND_SERVICE && !names.contains(&e.service) {
             issues.push(Issue::error(format!("{p}.service"), format!("unknown service `{}`", e.service)));
         }
-        if e.port == 0 {
+        if e.protocol == ExposeProtocol::Tunnel {
+            if e.port != 0 {
+                issues.push(Issue::warning(
+                    format!("{p}.port"),
+                    "ignored: a tunnel has no own port, it runs through the gateway",
+                ));
+            }
+        } else if e.port == 0 {
             issues.push(Issue::error(format!("{p}.port"), "must be a fixed port"));
         } else if e.port == remote.port || config.runtime.control_port == Some(e.port) {
             issues.push(Issue::error(
@@ -205,6 +345,15 @@ pub fn validate(config: &Config) -> Vec<Issue> {
         }
         if let Some(allow) = &e.allow {
             check_allow(allow, &format!("{p}.allow"), &mut issues);
+        }
+        if e.protocol == ExposeProtocol::Tcp && remote.post_quantum() {
+            issues.push(Issue::error(
+                format!("{p}.protocol"),
+                "`tcp` is unencrypted, which `security: post-quantum` does not allow; use `tunnel`                  (clients run `openshell remote tunnel`) or set `runtime.remote.security: compatible`",
+            ));
+        }
+        if e.protocol == ExposeProtocol::Tunnel && e.auth == Some(ExposeAuth::None) {
+            issues.push(Issue::error(format!("{p}.auth"), "a tunnel always needs a token"));
         }
         if e.protocol == ExposeProtocol::Tcp && e.auth == Some(ExposeAuth::Token) {
             issues.push(Issue::error(

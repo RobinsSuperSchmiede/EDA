@@ -5,7 +5,37 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed (breaking)
+- **The remote gateway is post-quantum secure by default** (`runtime.remote.security: post-quantum`): TLS is
+  always on, only TLS 1.3 with the hybrid `X25519MLKEM768` key exchange (X25519 + ML-KEM-768) and 256-bit ciphers
+  is accepted, and clients authenticate with an HMAC proof bound to the TLS connection instead of sending their
+  token; the gateway proves the secret back. Bearer tokens and raw `tcp` exposure need
+  `security: compatible`. MCP clients on other devices use `openshell remote connect`.
+- New pairing and device tokens have 256 bits from the OS random generator.
+
 ### Added
+- `openshell remote connect` (MCP over stdio to a remote app), `openshell remote tunnel <service>` (TCP through
+  the gateway, `expose[].protocol: tunnel`) and `openshell remote check`; tested against OpenSSL 3.5.
+- Isolation levels per service (`isolation: process | sandbox`, `sandbox.write`, `sandbox.network`): clean
+  environment and private temp directory; Landlock on Linux, `sandbox-exec` on macOS, low integrity level and job
+  UI restrictions on Windows. `platform.isolation` reports what the platform enforces; a sandbox that cannot be
+  applied stops the service from starting.
+- Hard CPU, memory and process limits on Linux through cgroup v2 (delegated cgroup or `systemd-run --scope`).
+- Container services (`container: { image, port, volumes, engine, args, pull }`) through Podman or Docker,
+  with limits mapped to the engine and clean stop/removal.
+- Signed app bundles: `openshell keys generate`, `openshell sign`, hybrid ML-DSA-65 + Ed25519 signatures
+  (`<file>.osapp.sig`, embedded in `downloads.json`); `openshell trust`.
+- `openshell pull` (content-addressed store, signature and trust check) and `openshell push` (publish into a
+  directory or via HTTP PUT, updates `downloads.json`).
+- Automatic updates: `package.trusted_keys`, `package.auto_update: install` downloads and verifies newer signed
+  bundles in the background and installs them at the next start; `openshell update --install`,
+  `POST /v1/update/stage`.
+- Deep links: `app.url_schemes`, registered by installed apps (Windows registry, Linux `.desktop` handler, macOS
+  `CFBundleURLTypes`), forwarded to the running instance; `OpenShell.onDeepLink` / `deepLink()` in the SDK,
+  `openshell open <url>`, `POST /v1/deep-link`.
+- Shell plugins (`plugins[]`): any MCP server on stdio; its tools become app functions `<plugin>_<tool>` with
+  scopes, approvals and audit; optional runtime events.
+- CI job for Linux isolation and cgroup limits.
 - **White paper** (`docs/whitepaper.md`, on the website under *Docs → White paper*): what OpenShell is, the problem it
   solves, its architecture and every feature as of 0.3.0, with the security model, performance numbers and status.
   Also as an A4 PDF (`website/openshell-whitepaper.pdf`, built by `scripts/build-whitepaper-pdf.py` with a headless
@@ -22,6 +52,11 @@ All notable changes to this project are documented here. The format follows
 - Website updated for 0.3.0: a "New in 0.3" section on the landing page (resource limits, `openshell.lock`,
   `up` / `down` / `ps` / `exec`, idle footprint), maturity tables that mark 0.3.0 features as released, and download
   cards for the Termux (Android ARM64) and Linux ARM64 command-line builds.
+
+### Fixed
+- `openshell package --target bundle` packed its own output directory (an earlier bundle of the same version made
+  the new one grow without end); bundles are now written to a temporary file and stale signatures are removed.
+- Installing a bundle over an existing version is atomic: if the old version is in use, nothing is changed.
 
 ## [0.3.0] - 2026-12-05
 
