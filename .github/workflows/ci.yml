@@ -90,7 +90,7 @@ jobs:
         run: cargo build --release -p openshell-cli --locked
       - name: Benchmark
         run: python scripts/bench.py --runs 2 --idle 10 --budget --json bench-${{ matrix.os }}.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: bench-${{ matrix.os }}
