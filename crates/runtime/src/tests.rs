@@ -57,6 +57,31 @@ async fn runs_process_and_captures_output() {
 }
 
 #[tokio::test]
+async fn output_is_complete_when_short_lived_processes_exit() {
+    // several services start at once, print a line and exit right away
+    let services: Vec<String> = (0..6)
+        .map(|i| {
+            let tail = if i % 2 == 0 { "" } else { " && exit 1" };
+            format!(r#"{{"name":"s{i}","command":"echo line-{i}{tail}","restart":false}}"#)
+        })
+        .collect();
+    let (_d, p) = project(&format!(r#"{{"app":{{"name":"t"}},"services":[{}]}}"#, services.join(",")));
+    let rt = Runtime::new(&p, Mode::Development).unwrap();
+    rt.start_all();
+    for i in 0..6 {
+        let name = format!("s{i}");
+        let end = if i % 2 == 0 { ServiceState::Exited } else { ServiceState::Crashed };
+        wait_state(&rt, &name, end, 10).await;
+        // checked right away: the line must already be there, before `process exited`
+        let lines = rt.logs().query(&LogQuery { service: Some(name), ..Default::default() });
+        let printed =
+            lines.iter().position(|l| l.stream == LogStream::Stdout && l.text.contains(&format!("line-{i}")));
+        let exited = lines.iter().position(|l| l.text.starts_with("process exited"));
+        assert!(matches!((printed, exited), (Some(a), Some(b)) if a < b), "{lines:?}");
+    }
+}
+
+#[tokio::test]
 async fn crash_loop_is_limited() {
     let (_d, p) = project(
         r#"{"app":{"name":"t"},"services":[{"name":"crash","command":"echo boom && exit 3","restart":"on-failure","max_restarts":2}]}"#,
