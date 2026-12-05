@@ -1,5 +1,8 @@
 # OpenShell documentation
 
+**Start here for the big picture:** the [OpenShell white paper](whitepaper.md) explains what OpenShell is, the
+problem it solves, its architecture and everything it can do, in one document.
+
 ## Learn
 
 1. [Getting started](getting-started.md) – install, create a first app, bring an existing project
@@ -25,6 +28,7 @@
 
 ## Project
 
+- [White paper](whitepaper.md) – the whole system in one document
 - [Architecture](../ARCHITECTURE.md) – components and design decisions
 - [Roadmap](../ROADMAP.md) · [Changelog](../CHANGELOG.md)
 - [Contributing](../CONTRIBUTING.md)

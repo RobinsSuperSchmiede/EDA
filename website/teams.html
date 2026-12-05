@@ -151,12 +151,15 @@
                 <tr><td>No shell for agents</td><td>Agents cannot run arbitrary commands. Only tasks you declare, under the <code>system</code> scope.</td><td><code>tasks</code></td></tr>
                 <tr><td>Control API</td><td>Loopback only, bearer token, Host and Origin checks against DNS rebinding and other websites.</td><td>built in</td></tr>
                 <tr><td>Database access</td><td>Per database: none, read or write. Reads are read-only SQL.</td><td><code>agent_access</code></td></tr>
+                <tr><td>Resource limits</td><td>Memory, CPU and process count per service, for the whole process tree. Hard on Windows (job object), a watchdog that stops and restarts the service elsewhere.</td><td><code>services[].limits</code></td></tr>
+                <tr><td>Reproducible runtimes</td><td>Bundled Python, Node.js and JRE downloads are verified and pinned by version, URL and SHA-256 per system, so every build ships the same runtime.</td><td><code>openshell.lock</code></td></tr>
                 <tr><td>Remote access</td><td>Off by default. Per-device tokens stored as hashes, IP and CIDR allowlist, TLS, rate limit with lockout, audited with the device name.</td><td><code>runtime.remote</code></td></tr>
               </tbody>
             </table>
           </div>
           <div class="cols mt-m">
             <div class="callout reveal"><b>Know the limits.</b> The permission layer governs cooperating agents. OpenShell is not a sandbox against malware running as the same user. Exposed TCP ports have no login of their own, and exposed HTTP ports check the token on the first request of a connection. Rate limits live in memory.</div>
+            <div class="callout reveal"><b>For the review.</b> The <a href="docs/whitepaper.html">white paper</a> describes the architecture, every control above and the threat model in one document you can circulate or print.</div>
             <div class="callout reveal"><b>Reporting.</b> Vulnerabilities go through private GitHub security advisories, not public issues. You can expect an acknowledgement within a few days. Read the <a href="docs/security.html">security policy</a> and the <a href="docs/architecture.html">architecture</a> for the threat model.</div>
           </div>
         </div>
@@ -183,7 +186,7 @@
               <ul class="ticks plan">
                 <li><span><b>Bundled runtimes</b> are built per system: build installers on each OS (the release workflow does)</span></li>
                 <li><span><b>Automatic installation</b> of updates is planned; today you get the check and the download</span></li>
-                <li><span><b>Agent sessions</b> and device scopes are new: on main, part of the next release</span></li>
+                <li><span><b>CPU limits</b> are enforced on Windows only; macOS and Linux limit memory and processes</span></li>
                 <li><span><b>Phones</b>: the Android app is not in the Play Store and has not been verified on a device</span></li>
                 <li><span><b>Alpha status</b>: the config format may change before 1.0</span></li>
               </ul>
@@ -203,10 +206,11 @@
               <tbody>
                 <tr><td>Runtime, desktop shell, CLI, MCP</td><td><span class="pill">tested</span></td><td>Tested end to end on Windows 11 with services in Python, Node.js, Java and C++, monitoring, both MCP profiles, approvals and NSIS installers.</td></tr>
                 <tr><td>macOS and Linux</td><td><span class="pill wip">builds in CI</span></td><td>They build and test in CI and have seen little manual testing. Reports are welcome.</td></tr>
-                <tr><td>Release workflow, bundles, signing, update check</td><td><span class="pill wip">on main</span></td><td>Implemented and documented; part of the next release. You need your own signing certificates.</td></tr>
-                <tr><td>Remote access with tokens, allowlist, TLS</td><td><span class="pill wip">on main</span></td><td>Implemented with tests; part of the next release.</td></tr>
+                <tr><td>Release workflow, bundles, signing, update check</td><td><span class="pill">v0.3.0</span></td><td>Released and documented. You need your own signing certificates.</td></tr>
+                <tr><td>Remote access with tokens, allowlist, TLS</td><td><span class="pill">v0.3.0</span></td><td>Released with tests. Little real-world use so far.</td></tr>
+                <tr><td>Resource limits, <code>openshell.lock</code>, compose-style CLI</td><td><span class="pill">v0.3.0</span></td><td>New in this release, with tests and a benchmark in CI.</td></tr>
                 <tr><td>Android app</td><td><span class="pill wip">in progress</span></td><td>Kotlin host and JNI bridge build in CI. Not yet run on a device, not in the Play Store.</td></tr>
-                <tr><td>Bundled runtimes, version requirements, agent sessions, device scopes, agents opt-in</td><td><span class="pill wip">on main</span></td><td>Implemented with tests; part of the next release.</td></tr>
+                <tr><td>Bundled runtimes, version requirements, agent sessions, device scopes, agents opt-in</td><td><span class="pill">v0.3.0</span></td><td>Released with tests.</td></tr>
                 <tr><td>Auto-install updates, screenshot fallback, runtimes inside the Android app</td><td><span class="pill plan">planned</span></td><td>See the <a href="docs/roadmap.html">roadmap</a>.</td></tr>
               </tbody>
             </table>
@@ -234,6 +238,7 @@
           <p class="lead reveal">Wrap a small app first. If it fits, the rest of your portfolio follows the same way.</p>
           <div class="actions reveal">
             <a class="cta" href="docs/getting-started.html"><span>Getting started</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
+            <a class="btn btn--lg" href="docs/whitepaper.html">Read the white paper</a>
             <a class="btn btn--lg" href="https://github.com/RobinsSuperSchmiede/EDA/discussions">Ask on GitHub</a>
           </div>
         </div>
@@ -259,6 +264,7 @@
           </div>
           <div>
             <h4>Documentation</h4>
+            <a href="docs/whitepaper.html">White paper</a>
             <a href="docs/getting-started.html">Getting started</a>
             <a href="docs/configuration.html">Configuration</a>
             <a href="docs/cli.html">CLI</a>

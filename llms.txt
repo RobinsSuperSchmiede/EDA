@@ -4,6 +4,10 @@
 
 Key facts for building apps: services read `PORT` and bind `127.0.0.1`, answer `GET /health`, store data in `OPENSHELL_DATA_DIR`; the frontend calls the backend via relative `/api` URLs; app functions become agent tools via `capabilities`, `openapi` or frontend actions. CLI: `openshell create|init|dev|status|logs|call|build|package|mcp|guide`. All docs in one file: llms-full.txt.
 
+## Overview
+
+- [White paper](https://github.com/RobinsSuperSchmiede/EDA/blob/main/docs/whitepaper.md): what OpenShell is, the problem, architecture (runtime, supervisor, platform adapters, agent layer, control API, remote gateway, packaging), security model, performance, status
+
 ## Building apps
 
 - [AI app development guide](https://github.com/RobinsSuperSchmiede/EDA/blob/main/docs/ai/app-development.md): app contract, workflow, verification commands, config cheat sheet, pitfalls (also `openshell guide`)

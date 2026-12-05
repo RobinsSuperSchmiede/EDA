@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en" data-theme="green" data-surface="tinted" data-header="fade" data-field="off" data-motion="on">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenShell White Paper – OpenShell docs</title>
+    <meta name="description" content="What OpenShell is, the problem it solves, its architecture and everything it can do – in one document." />
+    <meta name="theme-color" content="#0f3624" />
+    <link rel="icon" href="../assets/logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;450;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../assets/site.css" />
+    <link rel="stylesheet" href="../assets/pages.css" />
+  </head>
+  <body data-page="docs" class="page docs-page">
+    <!-- chrome:header -->
+    <div class="top-fade" aria-hidden="true"></div>
+    <header class="top" id="top-bar">
+      <div class="top-inner">
+        <a class="brand" href="../index.html"><img src="../assets/logo.png" alt="" />OpenShell</a>
+        <nav class="top-nav" id="top-nav" aria-label="Main">
+          <a href="../use.html">Users</a>
+          <a href="../teams.html">Teams</a>
+          <a href="../developers.html">Developers</a>
+          <a href="../agents.html">AI agents</a>
+          <a href="../docs/index.html" aria-current="page">Docs</a>
+        </nav>
+        <div class="top-end">
+          <button class="nav-toggle btn btn--sm" type="button" id="nav-toggle" aria-expanded="false" aria-controls="top-nav">Menu</button>
+          <a class="cta cta--sm" href="../download.html"><span>Download</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
+        </div>
+      </div>
+    </header>
+    <!-- /chrome:header -->
+
+    <main class="docs">
+      <aside class="docs-nav" id="docs-nav"><div class="docs-search"><input type="search" id="doc-search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs" /><div class="search-results" id="search-results" hidden></div></div><nav aria-label="Documentation"><a class="docs-home" href="index.html">Overview</a><h4>Overview</h4><a href="whitepaper.html" aria-current="page">White paper</a><h4>Learn</h4><a href="getting-started.html">Getting started</a><a href="tutorial.html">Tutorial</a><a href="building-blocks.html">Building blocks</a><a href="languages.html">Languages</a><h4>Reference</h4><a href="configuration.html">Configuration</a><a href="cli.html">CLI</a><a href="sdk.html">Frontend SDK</a><a href="control-api.html">Control API</a><h4>Ship and run</h4><a href="installers.html">Installers and releases</a><a href="platforms.html">Platforms</a><a href="remote-access.html">Remote access</a><a href="android-app.html">Android app</a><h4>AI agents</h4><a href="agents.html">Agent Interaction Layer</a><a href="ai.html">AI material</a><a href="ai-app-development.html">Building apps with AI</a><h4>Project</h4><a href="architecture.html">Architecture</a><a href="platform-milestones.html">Platform milestones</a><a href="roadmap.html">Roadmap</a><a href="changelog.html">Changelog</a><a href="security.html">Security policy</a><a href="contributing.html">Contributing</a></nav></aside>
+      <article class="prose" data-source="docs/whitepaper.md">
+        <div class="crumbs"><a href="index.html">Docs</a><span>/</span><span>Overview</span></div>
+        <h1 id="openshell-white-paper">OpenShell White Paper</h1>
+<p><strong>A native app runtime for web stacks – supervised, packaged and operable by people and AI agents</strong></p>
+<p>Version 0.3.0 · December 2026 · Status: alpha · Licence: MIT ·
+Source: <a href="https://github.com/RobinsSuperSchmiede/EDA" rel="noopener">github.com/RobinsSuperSchmiede/EDA</a></p>
+<blockquote><p>OpenShell is developed in the repository <code>EDA</code> (the project's original codename, <em>Evolving Desktop App</em>).
+The product, the binaries and the documentation are called OpenShell.</p></blockquote>
+<h2 id="abstract">Abstract<a class="anchor" href="#abstract" aria-label="Link to this section">#</a></h2>
+<p>Many useful applications are a web frontend plus a backend written in Python, Node.js, Java, C++, Go, Rust or .NET.
+Turning such a stack into an application that people can install and run on their own computer is surprisingly hard:
+someone has to start the backend, allocate its port, wait until it is healthy, restart it when it crashes, keep its
+logs, stop it cleanly, ship the right interpreter with it and build an installer for every operating system. Desktop
+frameworks such as Tauri and Electron solve the window; they leave everything behind the window to the developer.</p>
+<p>OpenShell is that missing layer. An application describes its frontend, services, databases and functions in one
+declarative file, <code>openshell.json</code>. A generic shell – built once in Rust on Tauri 2 – reads the file, runs every part
+as a supervised native process, shows the frontend in a native window, reloads on code changes and packages the
+result as a branded installer or a portable bundle. The same core runs on desktops, headless servers and Android.</p>
+<p>Every OpenShell application can, if its author opts in, also be operated by AI agents. A permission-checked agent
+layer exposes the application's own functions – and, for coding agents, its runtime, logs, files and user interface –
+over the Model Context Protocol (MCP) and plain HTTP/JSON, with permission scopes, human approvals and an audit log.</p>
+<p>This paper describes the problem OpenShell addresses, its design, its architecture and everything it can do as of
+version 0.3.0. It is based on the source code and the reference documentation in the repository; where a feature is
+partial or planned, the paper says so.</p>
+<h2 id="1-the-problem">1. The problem<a class="anchor" href="#1-the-problem" aria-label="Link to this section">#</a></h2>
+<h3 id="11-the-gap-behind-the-window">1.1 The gap behind the window<a class="anchor" href="#11-the-gap-behind-the-window" aria-label="Link to this section">#</a></h3>
+<p>A typical team or individual developer already has a working web application: a React, Vue, Svelte or plain HTML
+frontend and an HTTP backend in whatever language suited the job. There are good reasons to deliver it as a desktop
+application instead of a website – data that must stay on the user's machine, offline use, access to local files and
+hardware, internal tools without a server to operate, or simply a product that users install.</p>
+<p>The available options each cover part of the job:</p>
+<div class="table-wrap"><table><thead><tr><th>Option</th><th>What it provides</th><th>What is left to the developer</th></tr></thead><tbody><tr><td><strong>Tauri</strong></td><td>A small native window around the system WebView, written in Rust</td><td>Starting, supervising and shipping a backend in another language</td></tr><tr><td><strong>Electron</strong></td><td>Chromium and Node.js in every copy of the app</td><td>The same, plus a large runtime footprint; non-Node backends are external</td></tr><tr><td><strong>Docker / Compose</strong></td><td>Declarative multi-service setups, isolation, images</td><td>A daemon, a VM on Windows and macOS, no window, no end-user installer</td></tr><tr><td><strong>Hand-written launcher</strong></td><td>Whatever the team builds</td><td>Ports, health checks, restarts, logs, process-tree cleanup, packaging – per app</td></tr></tbody></table></div>
+<p>The recurring work – the <em>process plumbing</em> – is not specific to any one application, yet every team rewrites it.</p>
+<h3 id="12-applications-that-agents-can-use-and-change">1.2 Applications that agents can use and change<a class="anchor" href="#12-applications-that-agents-can-use-and-change" aria-label="Link to this section">#</a></h3>
+<p>A second change is under way. AI agents are increasingly expected to <em>use</em> applications on behalf of a person ("add
+this to my notes") and to <em>develop</em> them ("add a search field and check that it works"). Today they mostly do this by
+reading the screen and clicking, or by being given broad shell access. Both are unreliable or unsafe. Agents need a
+structured interface to an application's functions and runtime that is limited by permissions, can ask a human for
+approval and leaves an audit trail.</p>
+<h3 id="13-what-openshell-sets-out-to-do">1.3 What OpenShell sets out to do<a class="anchor" href="#13-what-openshell-sets-out-to-do" aria-label="Link to this section">#</a></h3>
+<blockquote><p><strong>Build the shell once. Build applications on top of it. Let agents use and evolve them.</strong></p></blockquote>
+<ul><li>Run any web frontend and any backend as one native application, without desktop or process-management code.</li><li>Describe the application declaratively, in one readable, versioned and validated file.</li><li>Package it for Windows, macOS, Linux and Android hosts without compiling per-app native code.</li><li>Make every application <em>agent-native</em> – optionally, under the control of its author and its user.</li><li>Stay technology-agnostic: no assumptions about frontend frameworks, backend languages or AI vendors.</li></ul>
+<h2 id="2-design-principles">2. Design principles<a class="anchor" href="#2-design-principles" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Principle</th><th>Consequence</th></tr></thead><tbody><tr><td><strong>The shell is not the app</strong></td><td>Frontend and backend stay normal, independent projects that also run without OpenShell. The shell is never recompiled for an application; shell improvements reach every app by re-packaging.</td></tr><tr><td><strong>Declarative, readable configuration</strong></td><td>One <code>openshell.json</code> (or TOML) is the only source of truth. Detection happens once, in <code>openshell init</code>, and produces a file the developer reviews. Unknown fields are errors.</td></tr><tr><td><strong>Native processes, not containers</strong></td><td>No daemon, no VM, no images. Services are ordinary processes with the user's rights; a start takes well under a second.</td></tr><tr><td><strong>Supervision as reconciliation</strong></td><td>Each service has a supervisor that drives it towards a <em>desired state</em>. Start, stop and restart are changes of that state, so races resolve naturally.</td></tr><tr><td><strong>Platform adapters, not platform forks</strong></td><td>One core for desktop, server and Android. Only command construction, capabilities and lifecycle differ.</td></tr><tr><td><strong>Agents are opt-in and policy-bound</strong></td><td>The agent layer is closed by default. When open, every tool call passes permission scopes, optional human approval and an audit log.</td></tr><tr><td><strong>Semantic interfaces over pixels</strong></td><td>Agents prefer the app's own functions; UI automation uses an accessibility-style snapshot with element references rather than screenshots.</td></tr><tr><td><strong>No magic, no lock-in</strong></td><td>Everything OpenShell does follows from the configuration. Leaving OpenShell means writing your own launcher and installer – not rewriting the app.</td></tr></tbody></table></div>
+<h2 id="3-architecture-overview">3. Architecture overview<a class="anchor" href="#3-architecture-overview" aria-label="Link to this section">#</a></h2>
+<h3 id="31-components">3.1 Components<a class="anchor" href="#31-components" aria-label="Link to this section">#</a></h3>
+<div class="codeblock"><pre><code>             people                                    AI agents (Claude, OpenAI, Ollama, LM Studio, any MCP client)
+                │                                                    │
+        ┌───────▼────────────────────────────────────────────────────▼────────┐
+        │  OpenShell desktop shell (Tauri 2)                                    │
+        │  native window + WebView · tray · notifications · approval dialogs   │
+        │  ┌───────────────────────────┐   ┌─────────────────────────────────┐ │
+        │  │ Runtime Manager           │   │ Agent Interaction Layer          │ │
+        │  │ start · health · restart  │   │ MCP + HTTP tools · UI bridge     │ │
+        │  │ build · logs · metrics    │   │ capabilities · OpenAPI import    │ │
+        │  │ ports · file watching     │   │ permissions · approvals · audit  │ │
+        │  └─────────────┬─────────────┘   └─────────────────────────────────┘ │
+        └────────────────┼─────────────────────────────────────────────────────┘
+                         │ manages separate processes – never compiled into the shell
+     ┌────────────┬──────┴──────┬────────────┬──────────────┐
+     ▼            ▼             ▼            ▼              ▼
+  frontend     backend       database     worker      local AI server
+ React/Vue/  Python/Node/   SQLite/PG/    any         Ollama, LM Studio
+ Svelte/HTML Java/C++/Go…   external…</code></pre></div>
+<p>OpenShell is a Cargo workspace. Each crate has one responsibility:</p>
+<div class="table-wrap"><table><thead><tr><th>Crate / package</th><th>Responsibility</th></tr></thead><tbody><tr><td><code>openshell-config</code> (<code>crates/config</code>)</td><td>The <code>openshell.json</code> model, validation with precise paths, <code>${...}</code> interpolation, the runtime and language tables</td></tr><tr><td><code>openshell-runtime</code> (<code>crates/runtime</code>)</td><td>The plan (ports, URLs, probes), a supervisor per service, processes, platform adapters and capabilities, health checks, logs, metrics, resource limits, the static server, file watching, lifecycle</td></tr><tr><td><code>openshell-agent</code> (<code>crates/agent</code>)</td><td>Permission policy, approvals, audit log, UI bridge hub and <code>bridge.js</code>, the tool catalogue, MCP JSON-RPC, AI provider discovery</td></tr><tr><td><code>openshell-core</code> (<code>crates/core</code>)</td><td><code>Shell</code> = runtime + agent layer; control API, remote gateway, tool implementations, OpenAPI import, built-in databases, agent sessions, bundles, MCP stdio proxy, headless runner, <code>runtime.json</code></td></tr><tr><td><code>openshell</code> (<code>crates/cli</code>)</td><td>The command-line interface; templates are embedded from <code>templates/</code></td></tr><tr><td><code>openshell-package</code> (<code>crates/package</code>)</td><td>Installers: staging, re-branding the executable icon, the Tauri bundler</td></tr><tr><td><code>openshell-desktop</code> (<code>apps/desktop</code>)</td><td>The Tauri 2 application: window, host implementation, title-bar and tray menus, loading screen, runtime panel, <code>--mcp</code> and <code>--headless</code> modes</td></tr><tr><td><code>openshell-android</code> (<code>crates/android</code>, <code>apps/android</code>)</td><td>JNI bridge and Kotlin host for Android</td></tr><tr><td><code>@openshell/sdk</code> (<code>packages/sdk</code>)</td><td>Optional frontend SDK, also served by every shell at <code>/sdk.js</code></td></tr></tbody></table></div>
+<p>Data flows in one direction: CLI, SDK and agents talk to the <strong>control API</strong> (<code>crates/core/src/server.rs</code>, bound to
+<code>127.0.0.1</code> and protected by tokens), which drives the <code>Shell</code>. The <code>Shell</code> changes desired states in the <code>Runtime</code>
+(one <code>watch</code> channel per service, observed by that service's supervisor task) and routes agent calls through the
+agent layer (policy → approval → tool → audit).</p>
+<h3 id="32-one-core-three-operating-modes-several-hosts">3.2 One core, three operating modes, several hosts<a class="anchor" href="#32-one-core-three-operating-modes-several-hosts" aria-label="Link to this section">#</a></h3>
+<p>The same <code>openshell_core::Shell</code> runs inside the desktop application and inside the CLI. What differs is the <strong>host</strong>
+– the implementation of the <code>Host</code> trait that provides windows, notifications and approval prompts – and the
+permission defaults of the <strong>mode</strong>:</p>
+<div class="table-wrap"><table><thead><tr><th>Mode</th><th>Started by</th><th>Characteristics</th></tr></thead><tbody><tr><td><strong>Development</strong></td><td><code>openshell dev</code></td><td>Window (or <code>--headless</code> for the browser), dev servers with hot reload, file watching, broad agent permissions</td></tr><tr><td><strong>Production</strong></td><td><code>openshell start</code>, an installed app</td><td>Built frontend, no watching, restricted agent permissions</td></tr><tr><td><strong>Headless</strong></td><td><code>--headless</code>, <code>--detach</code>, <code>my-app --mcp</code></td><td>No window: a background service, a server or an on-demand MCP server</td></tr></tbody></table></div>
+<p>Hosts exist for the desktop (Tauri), the terminal (headless CLI) and Android (Kotlin app via JNI).</p>
+<h3 id="33-lifecycle-of-openshell-dev">3.3 Lifecycle of <code>openshell dev</code><a class="anchor" href="#33-lifecycle-of-openshell-dev" aria-label="Link to this section">#</a></h3>
+<ol><li>The CLI loads and validates <code>openshell.json</code>, checks that no instance runs and launches
+<code>openshell-desktop --project … --mode development</code> in its own process group.</li><li>The desktop shell calls <code>Shell::launch</code>: it builds the plan (ports, URLs, probes), binds the control API, writes
+<code>.openshell/runtime.json</code> and opens the main window with the loading page and an initialization script.</li><li><code>Shell::start</code> sets every autostart service to <em>run</em>. Supervisors wait for dependencies, run setup and build
+steps, spawn processes, pipe logs and probe health.</li><li>When the frontend is healthy the window navigates to it; the injected UI bridge connects back over WebSocket.</li><li>File changes restart services or reload the window. Crashes lead to restarts with backoff, and to <code>failed</code> after
+too many crashes per minute.</li><li>The CLI follows logs and approval requests through the control API. Ctrl+C or <code>openshell stop</code> sends
+<code>POST /v1/shutdown</code>; services stop in reverse dependency order and the window closes.</li></ol>
+<h2 id="4-the-application-model-openshelljson">4. The application model: <code>openshell.json</code><a class="anchor" href="#4-the-application-model-openshelljson" aria-label="Link to this section">#</a></h2>
+<h3 id="41-structure">4.1 Structure<a class="anchor" href="#41-structure" aria-label="Link to this section">#</a></h3>
+<p>An OpenShell application is a project folder with an <code>openshell.json</code> (or <code>openshell.toml</code>). The file is versioned
+(<code>"version": 1</code>), validated with precise error paths, rejects unknown fields and has a JSON Schema
+(<code>openshell schema</code>, <code>schema/openshell.schema.json</code>) for editor completion and for agents.</p>
+<div class="table-wrap"><table><thead><tr><th>Section</th><th>Purpose</th></tr></thead><tbody><tr><td><code>app</code></td><td>Name, identifier, semantic version, description, icon</td></tr><tr><td><code>window</code></td><td>Size, title, tray, close-to-tray, own title bar (<code>title_bar: "overlay"</code>), devtools, or no window at all</td></tr><tr><td><code>frontend</code></td><td>What the window shows: a dev server (<code>command</code> + <code>url</code>), a URL, or built files (<code>dist</code>) served by OpenShell, with setup, build, proxy, watch and production overrides</td></tr><tr><td><code>services[]</code></td><td>Backends, workers, databases, AI servers – any process</td></tr><tr><td><code>databases[]</code></td><td>Built-in SQLite databases managed by OpenShell</td></tr><tr><td><code>capabilities[]</code></td><td>Functions the app offers to agents and to its own frontend</td></tr><tr><td><code>tasks</code></td><td>Named commands (<code>"test": "pytest"</code>) that agents may run with the <code>system</code> scope</td></tr><tr><td><code>runtime</code></td><td>Autostart, background mode, control port, log buffer, shutdown timeout, launch at login, remote access</td></tr><tr><td><code>agents</code></td><td>Opt-in switch, permissions per mode, approvals, SDK permissions, AI providers</td></tr><tr><td><code>runtimes</code></td><td>Language runtimes shipped inside the app (Python, Node.js, Java)</td></tr><tr><td><code>package</code></td><td>Installer metadata, file selection, signing, update feed</td></tr></tbody></table></div>
+<p>A complete example with a dev-server frontend and a Python backend:</p>
+<div class="codeblock" data-lang="json"><pre><code>{
+  <span class="tk">"version"</span>: <span class="tn">1</span>,
+  <span class="tk">"app"</span>: { <span class="tk">"name"</span>: <span class="ts">"My App"</span>, <span class="tk">"version"</span>: <span class="ts">"1.0.0"</span>, <span class="tk">"icon"</span>: <span class="ts">"assets/icon.png"</span> },
+  <span class="tk">"frontend"</span>: {
+    <span class="tk">"command"</span>: <span class="ts">"npm run dev -- --port ${port} --strictPort"</span>,
+    <span class="tk">"cwd"</span>: <span class="ts">"frontend"</span>,
+    <span class="tk">"port"</span>: <span class="ts">"auto"</span>,
+    <span class="tk">"url"</span>: <span class="ts">"http://127.0.0.1:${port}"</span>,
+    <span class="tk">"setup"</span>: { <span class="tk">"command"</span>: <span class="ts">"npm install"</span>, <span class="tk">"creates"</span>: <span class="ts">"frontend/node_modules"</span> },
+    <span class="tk">"build"</span>: <span class="ts">"npm run build"</span>,
+    <span class="tk">"dist"</span>: <span class="ts">"frontend/dist"</span>,
+    <span class="tk">"proxy"</span>: { <span class="tk">"/api"</span>: <span class="ts">"${services.backend.url}"</span> },
+    <span class="tk">"depends_on"</span>: [<span class="ts">"backend"</span>]
+  },
+  <span class="tk">"services"</span>: [
+    {
+      <span class="tk">"name"</span>: <span class="ts">"backend"</span>,
+      <span class="tk">"command"</span>: [<span class="ts">"python"</span>, <span class="ts">"main.py"</span>],
+      <span class="tk">"cwd"</span>: <span class="ts">"backend"</span>,
+      <span class="tk">"port"</span>: <span class="ts">"auto"</span>,
+      <span class="tk">"healthcheck"</span>: <span class="ts">"http://127.0.0.1:${port}/health"</span>,
+      <span class="tk">"openapi"</span>: <span class="ts">"/openapi.json"</span>,
+      <span class="tk">"watch"</span>: [<span class="ts">"backend"</span>],
+      <span class="tk">"requires"</span>: { <span class="tk">"python"</span>: <span class="ts">"&gt;=3.10"</span> },
+      <span class="tk">"limits"</span>: { <span class="tk">"memory_mb"</span>: <span class="tn">512</span> }
+    }
+  ],
+  <span class="tk">"agents"</span>: { <span class="tk">"enabled"</span>: <span class="tn">true</span> }
+}</code></pre></div>
+<h3 id="42-the-app-contract">4.2 The app contract<a class="anchor" href="#42-the-app-contract" aria-label="Link to this section">#</a></h3>
+<p>A service needs to do very little to run under OpenShell:</p>
+<ul><li>read its port from <code>PORT</code> and bind <code>127.0.0.1</code>,</li><li>answer a health URL such as <code>/health</code> (or accept TCP connections on its port),</li><li>keep its data in <code>OPENSHELL_DATA_DIR</code>.</li></ul>
+<p>Every process also receives <code>OPENSHELL=1</code>, <code>OPENSHELL_MODE</code>, <code>OPENSHELL_SERVICE</code>, <code>OPENSHELL_PROJECT_ROOT</code>,
+<code>OPENSHELL_CONTROL_URL</code>, database paths (<code>OPENSHELL_DB_&lt;NAME&gt;</code>, <code>DATABASE_URL</code>) and <code>PYTHONUNBUFFERED=1</code>. The
+frontend calls the backend through relative <code>/api</code> URLs, which OpenShell's static server proxies in production.</p>
+<h3 id="43-variables">4.3 Variables<a class="anchor" href="#43-variables" aria-label="Link to this section">#</a></h3>
+<p>Ports are allocated before anything starts (<code>"port": "auto"</code>), so every URL is known up front and services can
+reference each other. Commands, arguments, environment values, URLs, health checks and proxy targets can use
+<code>${port}</code>, <code>${services.&lt;name&gt;.port}</code>, <code>${services.&lt;name&gt;.url}</code>, <code>${frontend.url}</code>, <code>${project.root}</code>, <code>${mode}</code> and
+<code>${env.NAME}</code>; <code>$$</code> is a literal dollar sign.</p>
+<h3 id="44-building-blocks">4.4 Building blocks<a class="anchor" href="#44-building-blocks" aria-label="Link to this section">#</a></h3>
+<p>An application is assembled from four independent, optional blocks:</p>
+<div class="table-wrap"><table><thead><tr><th>Block</th><th>What it is</th><th>Add it</th></tr></thead><tbody><tr><td><strong>Frontend</strong></td><td>A web UI in the native window: static files, a dev server or a URL</td><td><code>openshell add frontend</code></td></tr><tr><td><strong>Backend</strong></td><td>An HTTP service in any language, supervised by OpenShell</td><td><code>openshell add backend [--lang python|node]</code></td></tr><tr><td><strong>Database</strong></td><td>A built-in SQLite database with migrations</td><td><code>openshell add database [name]</code></td></tr><tr><td><strong>Functions</strong></td><td>Scripts that agents (and the frontend) call: JSON in on stdin, JSON out on stdout – no server</td><td><code>openshell add function &lt;name&gt;</code></td></tr></tbody></table></div>
+<p>Any combination is valid: a UI that stores data without a backend, an AI interface over a database without any UI, a
+pure background service, or all four. Blocks connect themselves when added – a new frontend proxies <code>/api</code> to an
+existing backend, a backend receives the database path. Applications without a frontend show OpenShell's own console
+(services, a database browser, functions with a <em>Run</em> button, logs, agent commands); <code>"window": { "enabled": false }</code>
+runs an app in the tray only.</p>
+<h2 id="5-the-runtime">5. The runtime<a class="anchor" href="#5-the-runtime" aria-label="Link to this section">#</a></h2>
+<p>The runtime (<code>openshell-runtime</code>) is the heart of OpenShell. It turns the configuration into running, observed and
+recoverable processes.</p>
+<h3 id="51-the-plan">5.1 The plan<a class="anchor" href="#51-the-plan" aria-label="Link to this section">#</a></h3>
+<p>Before anything starts, the runtime builds a <strong>plan</strong>: it selects the services for the current mode (<code>modes</code>) and
+platform (<code>platforms</code>) – dependencies on services that are left out are dropped –, allocates ports, resolves every
+<code>${...}</code> variable, derives service URLs and creates health probes. The plan is immutable while the shell runs; the
+control API and agents read it as the effective configuration.</p>
+<h3 id="52-supervisors-and-service-states">5.2 Supervisors and service states<a class="anchor" href="#52-supervisors-and-service-states" aria-label="Link to this section">#</a></h3>
+<p>Each service has its own supervisor task. External callers never set states directly: they change the service's
+<em>desired state</em> (<code>run</code> or <code>stop</code>) through a <code>watch</code> channel, and the supervisor reconciles reality towards it. A
+service moves through these states:</p>
+<div class="table-wrap"><table><thead><tr><th>State</th><th>Meaning</th></tr></thead><tbody><tr><td><code>stopped</code></td><td>Not running and not supposed to run</td></tr><tr><td><code>pending</code></td><td>Waiting for its dependencies to become healthy</td></tr><tr><td><code>setup</code></td><td>Running its one-time setup command (<code>npm install</code>, skipped when <code>creates</code> exists)</td></tr><tr><td><code>building</code></td><td>Running its build step (compiled services)</td></tr><tr><td><code>starting</code></td><td>Process started, waiting for the health check</td></tr><tr><td><code>running</code></td><td>Running and healthy</td></tr><tr><td><code>unhealthy</code></td><td>Running, but the health check fails</td></tr><tr><td><code>stopping</code></td><td>Being stopped</td></tr><tr><td><code>backoff</code></td><td>Crashed; waiting before the next restart</td></tr><tr><td><code>exited</code> / <code>crashed</code></td><td>Exited with code 0 / with an error and not restarted</td></tr><tr><td><code>failed</code></td><td>Could not be started, or crashed too often</td></tr></tbody></table></div>
+<p><strong>Dependencies.</strong> <code>depends_on</code> orders the start: a service starts only when its dependencies are healthy, and stops
+before them. Shutdown runs in reverse dependency order with a grace period (<code>stop_timeout_ms</code>, default
+<code>runtime.shutdown_timeout_ms</code> = 5 s) before a forced kill.</p>
+<p><strong>Health probes.</strong> A health check is an HTTP URL (2xx/3xx is healthy) or a TCP connect; without one, the service's
+port is probed over TCP. Defaults: an interval of 5 s, a timeout of 2 s, three consecutive failures before
+<code>unhealthy</code>, and 60 s to become ready. All of them are configurable per service. During startup the probe polls
+quickly; once the service is ready it uses the configured interval.</p>
+<p><strong>Restart policies.</strong> <code>restart</code> is <code>on-failure</code> (the default), <code>always</code> or <code>never</code>. After a crash the supervisor
+waits with exponential backoff – 0.5 s, doubling per recent crash, at most 10 s – and logs why it restarts. More than
+<code>max_restarts</code> crashes (default 5) within one minute mark the service <code>failed</code>, which stops crash loops.</p>
+<p><strong>Setup and build steps.</strong> One-time setup steps and build steps run <em>inside</em> the supervisor. Compile → start → watch
+→ recompile is therefore one lifecycle: a compiler error becomes a <code>failed</code> state with the compiler output in the
+logs, and the next file change retries. Builds run before every start in development and in <code>openshell build</code> /
+<code>openshell package</code>.</p>
+<p><strong>External services.</strong> <code>"external": true</code> monitors a service that something else runs (<code>url</code> or <code>healthcheck</code>
+required) without starting it.</p>
+<h3 id="53-processes-and-process-trees">5.3 Processes and process trees<a class="anchor" href="#53-processes-and-process-trees" aria-label="Link to this section">#</a></h3>
+<p>Services are started as process trees and always stopped as trees, so a shell script that spawns a server does not
+leave orphans:</p>
+<ul><li><strong>Windows</strong>: every service runs in a <strong>job object</strong>; child processes are created without console windows
+(<code>CREATE_NO_WINDOW</code>), and closing the job terminates the whole tree.</li><li><strong>Unix</strong>: every service gets its own <strong>process group</strong>; stopping signals the group, waits for the grace period and
+then kills it.</li></ul>
+<p>In argv form, <code>python</code> falls back to <code>python3</code> and vice versa. Detached background processes never inherit stdio
+handles, so MCP clients that start OpenShell see a clean end of stream.</p>
+<h3 id="54-logs">5.4 Logs<a class="anchor" href="#54-logs" aria-label="Link to this section">#</a></h3>
+<p>Standard output and standard error of every process are captured line by line into a <strong>log store</strong>: an in-memory
+ring buffer (<code>runtime.log_buffer_lines</code>, default 10,000 lines) plus one file per service in <code>.openshell/logs/</code>.
+Lines carry a sequence number, a timestamp, the service and the stream, and can be queried by service, sequence,
+substring and errors only – from the CLI (<code>openshell logs backend -f --errors</code>), the control API, the runtime panel
+and the <code>logs_read</code> agent tool. The supervisor writes its own system lines (restarts, health changes, limit
+violations) into the same stream.</p>
+<h3 id="55-metrics">5.5 Metrics<a class="anchor" href="#55-metrics" aria-label="Link to this section">#</a></h3>
+<p>The runtime measures CPU and resident memory of every service <strong>as a process tree</strong> and exposes them in
+<code>openshell status</code>, <code>/v1/status</code>, the title-bar and tray menus and the runtime panel. It also reports the shell's own
+footprint (memory, CPU, CPU time and sampling interval).</p>
+<p>Sampling is designed to cost almost nothing when nobody looks. The sampler rediscovers the service trees from parent
+links only every few ticks or when a service starts, refreshes only the processes it knows in between, and samples
+every <strong>2 seconds</strong> while someone observes the services (CLI, runtime panel, API) or a resource limit has to be
+enforced – otherwise every <strong>10 seconds</strong>.</p>
+<h3 id="56-resource-limits">5.6 Resource limits<a class="anchor" href="#56-resource-limits" aria-label="Link to this section">#</a></h3>
+<p>Since 0.3.0 a service can be limited as a whole process tree:</p>
+<div class="codeblock" data-lang="json"><pre><code>{ <span class="tk">"name"</span>: <span class="ts">"worker"</span>, <span class="tk">"command"</span>: [<span class="ts">"python"</span>, <span class="ts">"worker.py"</span>],
+  <span class="tk">"limits"</span>: { <span class="tk">"memory_mb"</span>: <span class="tn">512</span>, <span class="tk">"cpu_percent"</span>: <span class="tn">50</span>, <span class="tk">"processes"</span>: <span class="tn">8</span> } }</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th>Limit</th><th>Meaning</th><th>Windows</th><th>macOS, Linux, Android</th></tr></thead><tbody><tr><td><code>memory_mb</code></td><td>Resident memory of the whole tree</td><td>watchdog</td><td>watchdog</td></tr><tr><td><code>cpu_percent</code></td><td>Percent of one core (<code>200</code> = two cores)</td><td>hard (job object CPU rate)</td><td>not supported – a warning is logged</td></tr><tr><td><code>processes</code></td><td>Number of processes in the tree (fork-loop protection)</td><td>hard (job object)</td><td>watchdog</td></tr></tbody></table></div>
+<p><em>Hard</em> limits are enforced by the operating system. The <em>watchdog</em> measures the tree every 2 seconds and stops a
+service that exceeds its limit; the service is then restarted according to its <code>restart</code> policy (crash-loop
+protection applies) and <code>last_error</code> names the limit. <code>platform.limits</code> in <code>/v1/status</code> reports how each limit is
+enforced on the current platform (<code>hard</code>, <code>watchdog</code> or <code>none</code>).</p>
+<h3 id="57-frontend-serving">5.7 Frontend serving<a class="anchor" href="#57-frontend-serving" aria-label="Link to this section">#</a></h3>
+<p>OpenShell is framework-agnostic. In development it runs the frontend's own dev server (Vite, Next, Angular, …) with
+hot module replacement and loads its URL. In production it serves built files with its own <strong>static server</strong>, which
+provides an SPA fallback for client-side routes, a reverse proxy (<code>"proxy": { "/api": "${services.backend.url}" }</code>)
+and the injection of the UI bridge into HTML pages – so agent UI automation also works in a normal browser
+(<code>openshell dev --headless</code>). A frontend can also be any external URL.</p>
+<h3 id="58-file-watching-and-hot-reload">5.8 File watching and hot reload<a class="anchor" href="#58-file-watching-and-hot-reload" aria-label="Link to this section">#</a></h3>
+<p>In development, <code>watch</code> paths restart a service or reload the window when files change. Changes are debounced
+(400 ms), and dependency folders and build output (<code>node_modules</code>, <code>.git</code>, <code>__pycache__</code>, <code>target</code>, <code>.venv</code>, log
+files) are ignored. Compiled services rebuild before they restart.</p>
+<h3 id="59-built-in-databases">5.9 Built-in databases<a class="anchor" href="#59-built-in-databases" aria-label="Link to this section">#</a></h3>
+<p><code>databases[]</code> declares SQLite databases that OpenShell itself manages – no database server is needed:</p>
+<ul><li>the file lives in the app's data directory (per user for installed apps),</li><li><code>*.sql</code> migrations are applied once each, in file-name order, inside a transaction,</li><li>services and functions get the path as <code>OPENSHELL_DB_&lt;NAME&gt;</code> and the main database as <code>DATABASE_URL</code>,</li><li>the frontend uses <code>OpenShell.db.query/execute/schema/list</code> through the SDK,</li><li>agents get <code>db_list</code>, <code>db_schema</code>, <code>db_query</code> (read-only) and <code>db_execute</code>, limited per database by
+<code>agent_access</code> (<code>none</code>, <code>read</code>, <code>write</code>).</li></ul>
+<h3 id="510-reproducible-runtimes-bundled-runtimes-requires-and-openshelllock">5.10 Reproducible runtimes: bundled runtimes, <code>requires</code> and <code>openshell.lock</code><a class="anchor" href="#510-reproducible-runtimes-bundled-runtimes-requires-and-openshelllock" aria-label="Link to this section">#</a></h3>
+<p>An installed application should not depend on whatever interpreter happens to be on the user's machine.
+OpenShell offers three mechanisms that build on each other:</p>
+<ol><li><strong>Bundled runtimes</strong> (<code>runtimes</code> in <code>openshell.json</code>): <code>openshell runtime add python 3.12</code> downloads a Python
+(python-build-standalone), Node.js (nodejs.org) or Java JRE (Eclipse Temurin) into the project with SHA-256
+verification. Its executable folders come first in <code>PATH</code> for every service, setup and build step, function and
+task, and <code>openshell package</code> ships them with the app.</li><li><strong>Version requirements</strong> (<code>services[].requires</code>, <code>frontend.requires</code>): <code>{ "python": "&gt;=3.10, &lt;3.14" }</code> for
+<code>python</code>, <code>node</code>, <code>java</code>, <code>dotnet</code>, <code>go</code> and <code>rust</code>, with the usual operators (<code>&gt;=</code>, <code>&lt;</code>, <code>=</code>, <code>^</code>, <code>~</code>).
+<code>openshell doctor</code> reports mismatches as errors (bundled runtimes included); the app logs a warning at start.</li><li><strong><code>openshell.lock</code></strong> (0.3.0): <code>openshell runtime install</code> pins the exact version, download URL and SHA-256 of
+every bundled runtime per operating system and architecture. Committed to the repository, it makes every machine,
+CI run and release build download exactly the same files. <code>--locked</code> installs only pinned files and fails
+otherwise (for CI); <code>--update</code> re-resolves the newest matching version; <code>openshell doctor</code> warns when a runtime
+is not pinned or differs from its pin.</li></ol>
+<p>Compiled services (C++, Rust, Go, GraalVM native images, self-contained .NET) need none of this.</p>
+<h2 id="6-platforms">6. Platforms<a class="anchor" href="#6-platforms" aria-label="Link to this section">#</a></h2>
+<h3 id="61-runtime-adapters-and-capabilities">6.1 Runtime adapters and capabilities<a class="anchor" href="#61-runtime-adapters-and-capabilities" aria-label="Link to this section">#</a></h3>
+<p>Platform differences that applications or agents can observe live in one place: a <code>RuntimeAdapter</code>
+(<code>crates/runtime/src/platform.rs</code>) that builds every command (services, setup, build, functions, tasks) and reports
+the platform's <strong>capabilities</strong>. The core never contains platform checks of its own.</p>
+<div class="table-wrap"><table><thead><tr><th>Adapter</th><th>Used for</th><th>Programs it may start</th></tr></thead><tbody><tr><td><code>DesktopAdapter</code></td><td>Windows, macOS, Linux desktops; <code>server</code> variant without window and tray</td><td>Any program from <code>PATH</code> or the project</td></tr><tr><td><code>AndroidAdapter</code></td><td>The OpenShell Android app</td><td>System tools (<code>/system/bin</code>) and programs bundled with the app (<code>node</code> → <code>libnode.so</code>)</td></tr><tr><td><code>TermuxAdapter</code></td><td>Android inside Termux</td><td>Everything installed with <code>pkg install</code>; holds a Termux wake lock</td></tr></tbody></table></div>
+<p>Capabilities are reported in <code>/v1/status</code>, <code>/v1/health</code> and the <code>app_info</code> agent tool, so an agent knows what is
+possible before it tries:</p>
+<div class="table-wrap"><table><thead><tr><th>Capability</th><th>Desktop</th><th>Server</th><th>Android app</th><th>Termux</th></tr></thead><tbody><tr><td><code>processes</code></td><td><code>full</code></td><td><code>full</code></td><td><code>restricted</code></td><td><code>full</code></td></tr><tr><td><code>background</code></td><td><code>always</code></td><td><code>always</code></td><td><code>foreground_service</code></td><td><code>foreground_service</code></td></tr><tr><td><code>app_window</code> / <code>tray</code></td><td>yes / yes</td><td>no / no</td><td>yes / no</td><td>no / no</td></tr><tr><td><code>installers</code></td><td>yes</td><td>no</td><td>no</td><td>no (<code>.osapp</code> bundles yes)</td></tr><tr><td><code>toolchains</code></td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr><tr><td><code>wake_lock</code></td><td>no</td><td>no</td><td>yes</td><td>yes</td></tr></tbody></table></div>
+<p>When a command is not allowed – for example <code>cargo</code> inside the Android app, where files written at runtime cannot be
+executed – the adapter returns an error that explains what to use instead.</p>
+<h3 id="62-placement-and-lifecycle">6.2 Placement and lifecycle<a class="anchor" href="#62-placement-and-lifecycle" aria-label="Link to this section">#</a></h3>
+<p><code>services[].platforms</code> (<code>desktop</code>, <code>android</code>, <code>server</code>) lets one project describe what runs where – a compiler
+service only on the desktop, a sync worker everywhere. Hosts forward <strong>lifecycle events</strong> (<code>foreground</code>,
+<code>background</code>, <code>low_memory</code>, <code>power_save</code>, <code>network</code>) to the runtime; services with <code>"background": "pause"</code> stop in
+the background and on low memory and resume in the foreground. <code>Runtime::keep_alive()</code> lists the services that must
+keep running, which the Android host uses to decide whether to hold a foreground service. Events can be simulated on
+any platform with <code>openshell lifecycle</code> or <code>POST /v1/lifecycle</code>.</p>
+<h3 id="63-android-and-termux">6.3 Android and Termux<a class="anchor" href="#63-android-and-termux" aria-label="Link to this section">#</a></h3>
+<p>The core and the CLI build for <code>aarch64-linux-android</code> and <code>x86_64-linux-android</code>, checked in CI on every push, and
+were verified headless on an Android 16 emulator (static frontend, database migrations, functions through
+<code>/system/bin/sh</code>, lifecycle pause and resume, the app profile served to a laptop through the remote gateway).</p>
+<ul><li><strong>Termux</strong> turns a phone into a development machine and host: the release ships a CLI for
+<code>aarch64-linux-android</code>, the install script detects Termux, every <code>pkg</code>-installed toolchain works,
+<code>openshell doctor</code> gives <code>pkg install</code> hints, and a wake lock keeps services running with the screen off.</li><li><strong>The Android app</strong> (<code>apps/android</code>, Kotlin, no third-party libraries) hosts the unchanged core through a JNI
+library: an app manager for <code>.osapp</code> bundles, a WebView without a JavaScript bridge for app pages, a foreground
+service (<code>specialUse</code>) with a notification and wake lock, lifecycle and network events, target SDK 36 and a
+16 KB-page-aligned native library. It builds as APK and AAB in CI; it has <strong>not yet been verified on a real device</strong>
+and is not in the Play Store.</li></ul>
+<h2 id="7-the-desktop-shell">7. The desktop shell<a class="anchor" href="#7-the-desktop-shell" aria-label="Link to this section">#</a></h2>
+<p><code>openshell-desktop</code> is a generic Tauri 2 application. It contains no application logic; it hosts the <code>Shell</code> and
+gives it a native face:</p>
+<ul><li><strong>Window</strong> from <code>window</code> settings, using the system WebView (WebView2 on Windows, WebKit on macOS, WebKitGTK on
+Linux). A <strong>loading screen</strong> shows startup progress and errors (for example a missing runtime) until the frontend
+is healthy.</li><li><strong>Own title bar</strong>: with <code>title_bar: "overlay"</code> the frontend draws its own bar; <code>window.__OPENSHELL__.window</code>
+offers minimize, maximize, close and the runtime menu, and <code>data-tauri-drag-region</code> moves the window. Window
+permissions are granted at runtime to the app's frontend origin only.</li><li><strong>Title-bar menu and tray</strong>: right-clicking the caption on Windows (or the tray icon everywhere, the menu bar on
+macOS) opens a menu with live service data – state, CPU, memory, uptime – and actions to restart services, open
+logs, reload, or copy the MCP command for agents.</li><li><strong>Runtime panel</strong>: services, logs, pending approvals and an <em>AI agents</em> section with the effective permissions per
+mode, agent sessions and paired devices.</li><li><strong>Console</strong> for applications without a frontend: services, a database browser, functions with <em>Run</em>, logs.</li><li><strong>Notifications</strong>, <strong>approval dialogs</strong>, <strong>close to tray</strong> and background mode, <strong>single instance</strong> (starting the
+app again focuses it), <strong>launch at login</strong> for installed apps, and HTML5 drag and drop that reaches the page.</li><li><strong>Headless and MCP modes</strong>: an installed app started with <code>--headless</code> runs without a window; <code>--mcp</code> makes it an
+MCP server that starts in the background on demand and is replaced by the window when the user opens the app.</li></ul>
+<h2 id="8-the-command-line-interface">8. The command-line interface<a class="anchor" href="#8-the-command-line-interface" aria-label="Link to this section">#</a></h2>
+<p>The <code>openshell</code> binary is the developer's and the operator's tool. It talks to the running shell through the control
+API, whose address and token it finds in <code>.openshell/runtime.json</code>.</p>
+<div class="table-wrap"><table><thead><tr><th>Area</th><th>Commands</th></tr></thead><tbody><tr><td>Create</td><td><code>create</code> (8 templates or <code>--with frontend,backend,database,functions</code>), <code>add frontend|backend|database|function</code>, <code>init</code> (detects Vite, Next, CRA, Angular, Vue frontends and Python, Node, Go, Rust, Java, C++, .NET backends), <code>schema</code>, <code>guide</code>, <code>languages</code></td></tr><tr><td>Check</td><td><code>doctor</code> (config, commands, folders, ports, toolchains, WebView, runtime versions and pins)</td></tr><tr><td>Run</td><td><code>dev [--headless]</code>, <code>start [--headless] [--detach]</code>, <code>stop [service]</code>, <code>run &lt;service&gt;</code>, <code>restart &lt;service&gt;</code>; compose-style aliases <code>up [-d]</code>, <code>down</code>, <code>ps</code>; <code>exec &lt;service&gt; -- &lt;command&gt;</code></td></tr><tr><td>Inspect</td><td><code>status [--json]</code>, <code>logs [service] [-f] [--errors] [--grep]</code>, <code>audit</code>, <code>lifecycle</code></td></tr><tr><td>Runtimes</td><td><code>runtime</code>, <code>runtime add|install|remove</code> with <code>--locked</code> / <code>--update</code></td></tr><tr><td>Ship</td><td><code>build</code>, <code>package [-t nsis|msi|dmg|deb|rpm|appimage|bundle]</code>, <code>release workflow</code>, <code>release manifest</code>, <code>install &lt;file.osapp&gt;</code>, <code>apps</code>, <code>update</code></td></tr><tr><td>Agents</td><td><code>mcp [--app] [--start] [--token]</code>, <code>agents [enable|disable|token|tokens|revoke]</code>, <code>tools</code>, <code>call &lt;tool&gt; '&lt;json&gt;'</code>, <code>approvals</code>, <code>approve</code>, <code>deny</code></td></tr><tr><td>Remote</td><td><code>remote</code>, <code>remote pair &lt;device&gt; [--scopes]</code>, <code>remote devices</code>, <code>remote revoke</code>, <code>remote unblock</code></td></tr></tbody></table></div>
+<p><code>openshell exec backend -- python -m pip list</code> runs a command with exactly the working directory and environment a
+service gets (<code>OPENSHELL_*</code>, <code>PORT</code>, <code>services[].env</code>, bundled runtimes first in <code>PATH</code>) and passes the exit code
+through – the equivalent of <code>docker compose exec</code> for native processes.</p>
+<h2 id="9-the-agent-interaction-layer">9. The Agent Interaction Layer<a class="anchor" href="#9-the-agent-interaction-layer" aria-label="Link to this section">#</a></h2>
+<h3 id="91-opt-in">9.1 Opt-in<a class="anchor" href="#91-opt-in" aria-label="Link to this section">#</a></h3>
+<p>The agent layer is <strong>closed by default</strong>. An application opens it with <code>"agents": { "enabled": true }</code>; templates,
+<code>openshell create</code>, <code>openshell init</code> and <code>openshell add function</code> write that setting, and <code>openshell agents enable</code> /
+<code>disable</code> switch it. While it is closed, the MCP endpoints, the tools API, the UI bridge and the remote gateway's MCP
+endpoint refuse every request and no bridge script is injected; the app, its frontend SDK and exposed services keep
+working.</p>
+<h3 id="92-two-profiles">9.2 Two profiles<a class="anchor" href="#92-two-profiles" aria-label="Link to this section">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th></th><th><strong>App profile</strong> – <em>use</em> the app</th><th><strong>Full profile</strong> – <em>develop</em> the app</th></tr></thead><tbody><tr><td>For</td><td>Assistants working with the application on a user's behalf</td><td>Coding agents building, testing and fixing it</td></tr><tr><td>Tools</td><td>The app's own functions (declared capabilities, imported OpenAPI operations, frontend actions, databases) and <code>app_status</code></td><td>All 32 built-in tools plus one tool per capability</td></tr><tr><td>Connect</td><td><code>openshell mcp --app --start</code>, an installed app's <code>--mcp</code>, the remote gateway</td><td><code>openshell mcp</code>, <code>POST /mcp</code></td></tr></tbody></table></div>
+<p>The app profile is deliberately small and domain-specific: an assistant that should add a recipe sees <code>add_recipe</code>,
+not a list of developer tools.</p>
+<h3 id="93-transports">9.3 Transports<a class="anchor" href="#93-transports" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>MCP over stdio</strong> (<code>openshell mcp</code>): forwards to the running shell, reconnects automatically, lists tools even
+before the app runs and can start it on demand (<code>--start</code>). It sends <code>notifications/tools/list_changed</code> whenever the
+tool list changes.</li><li><strong>MCP over Streamable HTTP</strong>: <code>POST /mcp</code> (full) and <code>POST /mcp/app</code> (app profile) on the control API.</li><li><strong>Plain HTTP/JSON</strong>: <code>GET /v1/tools</code> and <code>POST /v1/tools/{name}</code>, so any script or non-MCP agent can use the same
+tools; <code>openshell call</code> does the same from a terminal.</li><li><strong>MCP resources</strong>: <code>openshell://status</code>, <code>config</code>, <code>logs</code>, <code>capabilities</code>, <code>app</code> and the schema of every readable
+database.</li></ul>
+<h3 id="94-the-tool-catalogue">9.4 The tool catalogue<a class="anchor" href="#94-the-tool-catalogue" aria-label="Link to this section">#</a></h3>
+<p>Each of the 32 built-in tools requires exactly one permission scope:</p>
+<div class="table-wrap"><table><thead><tr><th>Scope</th><th>Tools</th></tr></thead><tbody><tr><td><code>read</code></td><td><code>app_info</code>, <code>runtime_status</code>, <code>logs_read</code>, <code>capabilities_list</code>, <code>config_get</code>, <code>providers_list</code>, <code>audit_read</code>, <code>db_list</code>, <code>db_schema</code>, <code>db_query</code></td></tr><tr><td><code>ui</code></td><td><code>ui_pages</code>, <code>ui_snapshot</code>, <code>ui_click</code>, <code>ui_fill</code>, <code>ui_press</code>, <code>ui_read_text</code>, <code>ui_wait_for</code>, <code>ui_navigate</code>, <code>ui_reload</code>, <code>window_control</code>, <code>notify</code></td></tr><tr><td><code>actions</code></td><td><code>app_invoke</code> (and every capability with this scope), <code>db_execute</code></td></tr><tr><td><code>services</code></td><td><code>service_start</code>, <code>service_stop</code>, <code>service_restart</code> (wait until healthy, return recent logs on failure)</td></tr><tr><td><code>files</code></td><td><code>fs_list</code>, <code>fs_read</code>, <code>fs_search</code></td></tr><tr><td><code>code</code></td><td><code>fs_write</code></td></tr><tr><td><code>system</code></td><td><code>task_run</code> (only tasks declared in the config), <code>ui_eval</code></td></tr></tbody></table></div>
+<h3 id="95-capabilities-the-applications-own-functions">9.5 Capabilities: the application's own functions<a class="anchor" href="#95-capabilities-the-applications-own-functions" aria-label="Link to this section">#</a></h3>
+<p>Agents should prefer an application's functions over its user interface – they are faster, more reliable and exactly
+what the app profile exposes. Capabilities come from four sources:</p>
+<ol><li><strong>OpenAPI import</strong> – <code>"openapi": "/openapi.json"</code> on a service (FastAPI, springdoc, Swashbuckle, any OpenAPI 3
+JSON). When the service becomes healthy, every operation becomes a tool: its name from <code>operationId</code>, its input
+schema from parameters and request body, <code>GET</code> as <code>read</code>, other methods as <code>actions</code>; filters and prefixes are
+configurable.</li><li><strong>Declared</strong> in <code>capabilities[]</code>, backed by an HTTP endpoint, a <strong>script</strong> (<code>run</code>: JSON in on stdin, result on
+stdout, non-zero exit is an error) or a task.</li><li><strong>Databases</strong> with <code>agent_access</code> <code>read</code> or <code>write</code>.</li><li><strong>Registered by the frontend</strong> at runtime with <code>OpenShell.agent.registerAction(...)</code>, for actions only the page
+can perform.</li></ol>
+<p>Each capability appears as <code>cap_&lt;name&gt;</code> in the full profile, under its plain name in the app profile and through
+<code>app_invoke</code>. The frontend calls the same functions with <code>OpenShell.invoke(name, input)</code>.</p>
+<h3 id="96-semantic-ui-automation">9.6 Semantic UI automation<a class="anchor" href="#96-semantic-ui-automation" aria-label="Link to this section">#</a></h3>
+<p>For coding agents that need to verify a feature like a user would, <code>bridge.js</code> is injected into the desktop WebView
+and into pages served by OpenShell. It connects to the shell over WebSocket and lets agents work with a semantic
+snapshot instead of pixels:</p>
+<div class="codeblock" data-lang="json"><pre><code>{
+  <span class="tk">"url"</span>: <span class="ts">"http://127.0.0.1:52471/"</span>,
+  <span class="tk">"title"</span>: <span class="ts">"Todo App"</span>,
+  <span class="tk">"elements"</span>: [
+    { <span class="tk">"ref"</span>: <span class="ts">"e1"</span>, <span class="tk">"role"</span>: <span class="ts">"textbox"</span>, <span class="tk">"name"</span>: <span class="ts">"New todo"</span>, <span class="tk">"value"</span>: <span class="ts">""</span> },
+    { <span class="tk">"ref"</span>: <span class="ts">"e2"</span>, <span class="tk">"role"</span>: <span class="ts">"button"</span>, <span class="tk">"name"</span>: <span class="ts">"Add"</span> }
+  ],
+  <span class="tk">"actions"</span>: [{ <span class="tk">"name"</span>: <span class="ts">"set_filter"</span>, <span class="tk">"description"</span>: <span class="ts">"…"</span> }]
+}</code></pre></div>
+<p>Agents then call <code>ui_click {"ref": "e2"}</code> or <code>ui_fill {"ref": "e1", "value": "…", "submit": true}</code>. References stay
+stable while an element exists, the bridge works with any framework and in a normal browser, and password values are
+never included in snapshots. A screenshot fallback for canvas-heavy interfaces is planned.</p>
+<h3 id="97-permissions-approvals-and-audit">9.7 Permissions, approvals and audit<a class="anchor" href="#97-permissions-approvals-and-audit" aria-label="Link to this section">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>Scope</th><th>Allows</th><th>Development</th><th>Production</th></tr></thead><tbody><tr><td><code>read</code></td><td>State, logs, configuration, capability list</td><td>✅</td><td>✅</td></tr><tr><td><code>ui</code></td><td>UI automation, window control, notifications</td><td>✅</td><td>✅</td></tr><tr><td><code>actions</code></td><td>Capabilities that change data</td><td>✅</td><td>✅</td></tr><tr><td><code>services</code></td><td>Start, stop, restart services</td><td>✅</td><td>–</td></tr><tr><td><code>files</code></td><td>Read project files</td><td>✅</td><td>–</td></tr><tr><td><code>code</code></td><td>Write project files</td><td>✅</td><td>–</td></tr><tr><td><code>system</code></td><td>Declared tasks, JavaScript evaluation</td><td>–</td><td>–</td></tr></tbody></table></div>
+<ul><li><strong>Policy</strong>: <code>agents.permissions</code> grants scopes, as one list or per mode. Production grants less than development.</li><li><strong>Approvals</strong>: scopes in <code>agents.approval_required</code> (default <code>["system"]</code>) need a human decision – a dialog in the
+desktop app, a printed request in headless mode, <code>openshell approve</code> / <code>deny</code> or the API. Unanswered requests are
+denied after <code>approval_timeout_ms</code> (default 2 minutes).</li><li><strong>Audit</strong>: every call – allowed, denied, rejected or failed – is appended to <code>.openshell/audit.jsonl</code> with agent,
+channel, tool, scope, truncated arguments, outcome and duration (<code>openshell audit</code>).</li><li><strong>Transparency</strong>: <code>openshell agents</code>, <code>GET /v1/agents</code> and the runtime panel show the effective permissions per
+mode, the scopes that ask for approval, and every session and device with what it may effectively do. Denials name
+the scopes that were missing.</li></ul>
+<h3 id="98-agent-sessions">9.8 Agent sessions<a class="anchor" href="#98-agent-sessions" aria-label="Link to this section">#</a></h3>
+<p>By default an agent connected through <code>openshell mcp</code> uses the shell's admin token and the app's agent permissions.
+To tell agents apart and limit each one, OpenShell issues <strong>agent sessions</strong>:</p>
+<div class="codeblock" data-lang="bash"><pre><code>openshell agents token claude --scopes read,actions    <span class="tc"># app profile, only these scopes</span>
+openshell agents token builder --full                   <span class="tc"># developer tools as well</span>
+openshell agents revoke claude                          <span class="tc"># stops working at once, also while the app runs</span></code></pre></div>
+<p>Session tokens (<code>osa_…</code>) are shown once and stored only as SHA-256 hashes. A session never gets more than
+<code>agents.permissions</code> grants in the current mode, reaches only <code>/mcp/app</code> (with <code>--full</code> also <code>/mcp</code> and <code>/v1/tools</code>)
+– never the admin API – and is audited as <code>session:&lt;name&gt;</code>.</p>
+<h3 id="99-models-and-providers">9.9 Models and providers<a class="anchor" href="#99-models-and-providers" aria-label="Link to this section">#</a></h3>
+<p>OpenShell never ships or requires an AI model. It is infrastructure for any agent: Claude Code, Codex, Cursor,
+Copilot, OpenAI- or Anthropic-based agents, local models or an own agent system. <code>providers_list</code> and the SDK report
+configured providers (<code>ollama</code>, <code>lm-studio</code>, <code>openai-compatible</code>, <code>openai</code>, <code>anthropic</code>, <code>mcp</code>, <code>custom</code>) and detect
+local Ollama (port 11434) and LM Studio (port 1234) servers with their models.</p>
+<h2 id="10-control-api-and-remote-gateway">10. Control API and remote gateway<a class="anchor" href="#10-control-api-and-remote-gateway" aria-label="Link to this section">#</a></h2>
+<h3 id="101-the-control-api">10.1 The control API<a class="anchor" href="#101-the-control-api" aria-label="Link to this section">#</a></h3>
+<p>Every running shell exposes one local HTTP API that the CLI, the SDK, the desktop UI and agents share. It listens on
+<code>127.0.0.1</code> only, on a random port (or <code>runtime.control_port</code>), and writes its URL and admin token to
+<code>.openshell/runtime.json</code> (mode 0600 on Unix, ignored by git).</p>
+<div class="table-wrap"><table><thead><tr><th>Group</th><th>Endpoints</th></tr></thead><tbody><tr><td>Health and assets</td><td><code>GET /v1/health</code>, <code>GET /sdk.js</code>, <code>GET /bridge.js</code></td></tr><tr><td>Runtime</td><td><code>GET /v1/status</code>, <code>POST /v1/services/{name}/{start|stop|restart}</code>, <code>GET /v1/services/{name}/env</code>, <code>GET /v1/logs</code>, <code>POST /v1/shutdown</code>, <code>POST /v1/lifecycle</code>, <code>GET /v1/update</code></td></tr><tr><td>Agents</td><td><code>GET /v1/tools</code>, <code>POST /v1/tools/{name}</code>, <code>POST /mcp</code>, <code>POST /mcp/app</code>, <code>GET /v1/agents</code>, <code>GET /v1/approvals</code>, <code>POST /v1/approvals/{id}/{approve|deny}</code>, <code>GET /v1/audit</code></td></tr><tr><td>Frontend</td><td><code>GET /v1/ui/bridge</code> (WebSocket), <code>GET /v1/sdk/info</code>, <code>POST /v1/sdk/call/{tool}</code></td></tr><tr><td>Remote</td><td><code>GET /v1/remote</code>, <code>GET</code>/<code>POST /v1/remote/devices</code>, <code>POST /v1/remote/devices/{name}/revoke</code>, <code>POST /v1/remote/unblock</code></td></tr></tbody></table></div>
+<p>Four kinds of token separate the callers:</p>
+<div class="table-wrap"><table><thead><tr><th>Token</th><th>Holder</th><th>Reaches</th></tr></thead><tbody><tr><td><strong>Admin</strong></td><td>CLI and local tools (from <code>runtime.json</code>)</td><td>Everything</td></tr><tr><td><strong>App</strong></td><td>The application's own frontend</td><td><code>/v1/sdk/*</code> and the UI bridge, limited by <code>agents.sdk_permissions</code> (default <code>read</code>, <code>ui</code>)</td></tr><tr><td><strong>Agent session</strong> (<code>osa_…</code>)</td><td>One named agent</td><td><code>/mcp/app</code>; with <code>--full</code> also <code>/mcp</code> and <code>/v1/tools</code>; with its own scopes</td></tr><tr><td><strong>Device</strong> (<code>osd_…</code>)</td><td>One paired remote device</td><td>The remote gateway and exposed services; with its own scopes</td></tr></tbody></table></div>
+<p>Requests with a foreign <code>Host</code> header (DNS rebinding) or a non-allow-listed <code>Origin</code> (other websites in the user's
+browser) are rejected with 403.</p>
+<h3 id="102-the-remote-gateway">10.2 The remote gateway<a class="anchor" href="#102-the-remote-gateway" aria-label="Link to this section">#</a></h3>
+<p><code>runtime.remote</code> makes an application usable from other devices – a laptop agent using an app hosted on a phone, a
+browser opening a site the phone serves, a desktop tool using a database on a server. The gateway is a <strong>separate
+listener</strong> (default port 7420) with only three endpoints: <code>GET /v1/health</code>, <code>GET /v1/remote/info</code> and
+<code>POST /mcp/app</code>. It exposes the app profile – never developer tools, files, logs or the admin API – and the local control
+API is never reachable from other devices.</p>
+<p>Optionally, individual services can be <strong>exposed</strong> on their own ports: <code>http</code> (websites and APIs, forwarded
+unchanged including WebSockets and uploads, with token login by header, <code>HttpOnly</code> cookie or a one-time
+<code>?openshell_token=</code>) or raw <code>tcp</code> (PostgreSQL, Redis, MQTT, …, protected by the address allowlist).</p>
+<p>Every security layer is off by default and can be switched on separately:</p>
+<div class="table-wrap"><table><thead><tr><th>Layer</th><th>Setting</th></tr></thead><tbody><tr><td>Off by default</td><td><code>enabled</code></td></tr><tr><td>Bind address (e.g. a Tailscale address for VPN-only access)</td><td><code>bind</code></td></tr><tr><td>Opt-in per service</td><td><code>expose[]</code></td></tr><tr><td>IP / CIDR allowlist, per gateway and per exposed port</td><td><code>allow</code>, <code>expose[].allow</code></td></tr><tr><td>Per-device tokens with QR pairing, stored hashed, revocable one by one; optional refusal of the shared token</td><td><code>openshell remote pair</code>, <code>shared_token: false</code></td></tr><tr><td>Per-device scopes</td><td><code>openshell remote pair &lt;device&gt; --scopes read</code></td></tr><tr><td>Rate limit and lockout after failed logins</td><td><code>rate_limit</code></td></tr><tr><td>TLS: self-signed with a pinned SHA-256 fingerprint, or an own certificate</td><td><code>tls</code></td></tr><tr><td>Browser protection (requests with an <code>Origin</code> header are rejected)</td><td>always on</td></tr><tr><td>Audit with the device name (channel <code>remote</code>)</td><td>always on</td></tr></tbody></table></div>
+<p><code>openshell remote pair laptop</code> prints the device's token once, the MCP endpoint, the TLS fingerprint, links to
+exposed services and a QR code with a pairing URI (<code>openshell://pair?...</code>). A device mesh – mDNS discovery, a remote
+control API for other devices' apps, project sync and deployment – is in progress; pairing and TLS are done.</p>
+<h2 id="11-the-frontend-sdk">11. The frontend SDK<a class="anchor" href="#11-the-frontend-sdk" aria-label="Link to this section">#</a></h2>
+<p>The SDK (<code>@openshell/sdk</code>, plain ESM with TypeScript declarations) is optional: a frontend works unchanged inside
+and outside OpenShell. Every shell serves it at <code>{control_url}/sdk.js</code>, so no installation is required. It offers:</p>
+<ul><li><code>OpenShell.available</code>, <code>mode</code>, <code>host</code> and <code>info()</code>,</li><li>runtime status, logs and service control (<code>runtime.status/logs/restart/start/stop</code>),</li><li>window control and native notifications,</li><li>the built-in databases (<code>db.list/query/execute/schema</code>),</li><li>the app's functions (<code>invoke(name, input)</code>) and AI providers (<code>providers()</code>),</li><li>frontend actions for agents (<code>agent.registerAction/unregisterAction</code>),</li><li>any tool allowed by <code>agents.sdk_permissions</code> (<code>call(tool, args)</code>).</li></ul>
+<p>Calls use the app token and the SDK policy; failures throw <code>OpenShellError</code>.</p>
+<h2 id="12-packaging-and-distribution">12. Packaging and distribution<a class="anchor" href="#12-packaging-and-distribution" aria-label="Link to this section">#</a></h2>
+<h3 id="121-installers-without-per-app-compilation">12.1 Installers without per-app compilation<a class="anchor" href="#121-installers-without-per-app-compilation" aria-label="Link to this section">#</a></h3>
+<p><code>openshell package</code> builds the app (<code>frontend.build</code>, <code>services[].build</code>), stages the shipped files into <code>app/</code>,
+copies the generic <code>openshell-desktop</code> binary, renames it after the app and <strong>re-brands its icon</strong> (editing the
+executable's resources – no compiler involved), and runs the Tauri bundler:</p>
+<div class="table-wrap"><table><thead><tr><th>Platform</th><th>Formats</th><th>Default</th></tr></thead><tbody><tr><td>Windows</td><td><code>nsis</code> (per-user <code>setup.exe</code>, no admin rights), <code>msi</code></td><td><code>nsis</code></td></tr><tr><td>macOS</td><td><code>app</code>, <code>dmg</code></td><td><code>app</code>, <code>dmg</code></td></tr><tr><td>Linux</td><td><code>deb</code>, <code>rpm</code>, <code>appimage</code></td><td><code>deb</code>, <code>appimage</code></td></tr></tbody></table></div>
+<p>Because no application code is compiled into the shell, every application gets shell improvements by re-packaging.
+File selection uses sensible excludes (<code>.git</code>, <code>node_modules</code>, virtualenvs, caches) plus <code>include</code> / <code>exclude</code> globs.</p>
+<h3 id="122-installed-application-behaviour">12.2 Installed application behaviour<a class="anchor" href="#122-installed-application-behaviour" aria-label="Link to this section">#</a></h3>
+<p>An installed app starts in production mode with the production agent permissions. All state – logs, audit log,
+<code>runtime.json</code> and the <code>data/</code> directory that services receive as <code>OPENSHELL_DATA_DIR</code> – lives in a per-user
+directory named after the bundle identifier, never in the installation directory, so data survives updates and
+uninstalls. The app is a single instance, can run headless (<code>--headless</code>) and is an MCP server itself (<code>--mcp</code>).</p>
+<h3 id="123-portable-bundles-releases-signing-and-updates">12.3 Portable bundles, releases, signing and updates<a class="anchor" href="#123-portable-bundles-releases-signing-and-updates" aria-label="Link to this section">#</a></h3>
+<ul><li><strong><code>.osapp</code> bundles</strong> (<code>openshell package --target bundle</code>): a zip with the shipped files and
+<code>openshell-bundle.json</code>. It runs unchanged on every OpenShell host – the Android app, Termux, servers and desktops
+with the CLI (<code>openshell install my-app.osapp --start</code>). Installing a newer bundle keeps the app's data.</li><li><strong>One download link per system</strong>: <code>openshell release workflow</code> writes a GitHub Actions workflow that, on a tag
+push, builds Windows, macOS (arm64 and x64) and Linux installers plus the bundle (installing bundled runtimes on
+each build machine) and publishes them with <code>downloads.json</code> (platform, architecture, size, SHA-256) and a download
+page that offers the visitor's system first. <code>openshell release manifest</code> produces the same for any web server.</li><li><strong>Code signing</strong>: Windows (certificate thumbprint or any signing command, RFC 3161 timestamps) and macOS (signing
+identity, hardened runtime, notarisation). Secrets stay in the environment or certificate store; certificates are
+the publisher's own.</li><li><strong>Update checks</strong>: <code>package.update_url</code>, <code>openshell update</code> and <code>GET /v1/update</code> compare the running version with
+the newest release and return the right download. Automatic installation of updates is planned.</li></ul>
+<h2 id="13-templates-and-material-for-ai-harnesses">13. Templates and material for AI harnesses<a class="anchor" href="#13-templates-and-material-for-ai-harnesses" aria-label="Link to this section">#</a></h2>
+<p><code>openshell create</code> embeds eight templates – <code>vanilla-python</code> (default), <code>react-python</code>, <code>react-node</code>, <code>vue-python</code>,
+<code>svelte-go</code>, <code>vanilla-java</code>, <code>vanilla-cpp</code> and <code>custom</code> – plus composable building blocks (frontend, Python and Node.js
+backends, database, Python and Node.js functions). Every template is created, started headless, checked for healthy
+services, loaded and called as an agent on Windows, macOS and Linux in CI (<code>scripts/e2e-templates.py</code>).</p>
+<p>OpenShell is prepared for AI coding agents that build applications on it:</p>
+<ul><li>every new project receives an <code>AGENTS.md</code> and a <code>CLAUDE.md</code> describing the contract and the verification commands,</li><li><code>openshell guide</code> prints the complete guide for building apps (<code>docs/ai/app-development.md</code>),</li><li><code>llms.txt</code> and <code>llms-full.txt</code> provide the documentation in LLM-friendly form,</li><li>the JSON Schema and <code>openshell doctor</code> give agents precise feedback on configuration errors.</li></ul>
+<h2 id="14-security-model">14. Security model<a class="anchor" href="#14-security-model" aria-label="Link to this section">#</a></h2>
+<h3 id="141-threats-considered">14.1 Threats considered<a class="anchor" href="#141-threats-considered" aria-label="Link to this section">#</a></h3>
+<ul><li>Other websites in the user's browser attacking the loopback API (CSRF, DNS rebinding).</li><li>An application's frontend page trying to escalate its privileges.</li><li>Agents acting outside their remit, whether by mistake or through prompt injection.</li><li>Path traversal through file tools.</li><li>Unauthorised access from the network when remote access is enabled.</li><li>Injection through configuration shipped in installers.</li></ul>
+<h3 id="142-controls">14.2 Controls<a class="anchor" href="#142-controls" aria-label="Link to this section">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>Area</th><th>Control</th></tr></thead><tbody><tr><td>Control API</td><td>Loopback only; bearer tokens; admin token file with mode 0600; <code>Host</code> and <code>Origin</code> checks; CORS allow-list</td></tr><tr><td>Frontend</td><td>Separate app token limited to <code>/v1/sdk/*</code> and the bridge with <code>agents.sdk_permissions</code>; frontends loaded from http(s) URLs get no Tauri IPC access; window permissions only for the app's own origin</td></tr><tr><td>Agents</td><td>Off by default; exactly one scope per tool; production defaults to <code>read</code>, <code>ui</code>, <code>actions</code>; approvals for critical scopes; append-only audit log; per-agent session tokens stored hashed</td></tr><tr><td>Files</td><td>Project-scoped: absolute paths, <code>..</code>, symlink escapes and OpenShell's state directory are rejected; <code>fs_write</code> also protects <code>.git</code></td></tr><tr><td>Commands</td><td>No arbitrary shell commands for agents – only tasks declared in the config, under the <code>system</code> scope</td></tr><tr><td>Remote</td><td>Separate listener exposing only the app profile; tokens per device; allowlist; rate limit and lockout; TLS with pinning; browser requests rejected; audited</td></tr><tr><td>Resources</td><td>Per-service limits on memory, CPU and process count stop runaway services and fork loops</td></tr><tr><td>Supply chain</td><td>Bundled runtimes verified by SHA-256 and pinned in <code>openshell.lock</code>; release checksums in <code>SHA256SUMS.txt</code></td></tr></tbody></table></div>
+<h3 id="143-limits">14.3 Limits<a class="anchor" href="#143-limits" aria-label="Link to this section">#</a></h3>
+<p>The permission layer governs <strong>cooperating agents</strong>. A local process running as the same user can read
+<code>runtime.json</code> and is out of scope: OpenShell is not a sandbox against local malware, and services run with the
+user's rights. Exposed HTTP ports check the token on the first request of a connection; raw TCP ports rely on the
+allowlist. Optional isolation levels (namespaces with Landlock/seccomp on Linux, AppContainer on Windows, sandbox
+profiles on macOS) are on the roadmap. Vulnerabilities are reported privately through GitHub security advisories.</p>
+<h2 id="15-performance">15. Performance<a class="anchor" href="#15-performance" aria-label="Link to this section">#</a></h2>
+<p>OpenShell aims to cost a few megabytes and a fraction of a percent of one core, not a virtualisation stack. The rule
+in the project is <em>no optimisation without a number</em>: <code>scripts/bench.py</code> measures from the operating system's view,
+and the CI job <code>bench</code> fails on regressions and absolute budgets on Windows, macOS and Linux.</p>
+<p>Measured on Windows 11 with <code>examples/todo-app</code> (<code>openshell dev --headless</code>, Python backend), median of three runs:</p>
+<div class="table-wrap"><table><thead><tr><th>Metric</th><th>0.2.1</th><th>0.3.0</th></tr></thead><tbody><tr><td>Start until all services are <code>running</code></td><td>472 ms</td><td>461 ms</td></tr><tr><td>Shell memory (resident, without the app's services)</td><td>16.0 MB</td><td>15.3 MB</td></tr><tr><td>Idle CPU, nobody watching</td><td>1.02 % of one core</td><td><strong>0.23 %</strong></td></tr><tr><td>Idle CPU, status polled every 2 s</td><td>0.78 %</td><td>0.55 %</td></tr><tr><td>Threads of the shell process</td><td>32</td><td><strong>14</strong></td></tr><tr><td><code>openshell</code> binary</td><td>33.4 MB</td><td><strong>28.7 MB</strong></td></tr></tbody></table></div>
+<p>The gains in 0.3.0 come from the adaptive metrics sampler (section 5.5), at most four Tokio worker threads for the CLI
+and the headless shell (<code>OPENSHELL_WORKER_THREADS</code> overrides it) and release builds with fat LTO and one codegen unit.</p>
+<h2 id="16-comparison">16. Comparison<a class="anchor" href="#16-comparison" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th></th><th>Tauri</th><th>Electron</th><th>Docker Compose</th><th><strong>OpenShell</strong></th></tr></thead><tbody><tr><td>Native window</td><td>✅</td><td>✅</td><td>–</td><td>✅ (Tauri 2)</td></tr><tr><td>Backend in any language, supervised</td><td>–</td><td>–</td><td>✅</td><td>✅</td></tr><tr><td>Health checks, restarts, dependency order</td><td>–</td><td>–</td><td>✅</td><td>✅</td></tr><tr><td>Runs without daemon or VM</td><td>✅</td><td>✅</td><td>–</td><td>✅</td></tr><tr><td>End-user installers per OS</td><td>✅</td><td>✅</td><td>–</td><td>✅ (no per-app compilation)</td></tr><tr><td>Ships interpreters with the app</td><td>–</td><td>Node.js only</td><td>via images</td><td>✅ Python, Node.js, JRE, pinned</td></tr><tr><td>Isolation</td><td>–</td><td>–</td><td>✅</td><td>resource limits; isolation levels planned</td></tr><tr><td>Agent interface with permissions</td><td>–</td><td>–</td><td>–</td><td>✅ (opt-in)</td></tr></tbody></table></div>
+<p>Use Tauri directly when the app is a frontend plus Rust. Use Electron when every copy needs the same Chromium and
+Node.js. Use containers to deploy server software on machines you control. OpenShell is for a web frontend plus a
+backend in another language that should become one installable application – <em>like Compose, but native processes on
+the user's machine, with a window and an installer</em>.</p>
+<h2 id="17-status-and-roadmap">17. Status and roadmap<a class="anchor" href="#17-status-and-roadmap" aria-label="Link to this section">#</a></h2>
+<p>OpenShell is <strong>alpha</strong> (0.3.0). The configuration format and some APIs may change before 1.0.</p>
+<div class="table-wrap"><table><thead><tr><th>Area</th><th>State</th></tr></thead><tbody><tr><td>Runtime, desktop shell, CLI, both MCP profiles, approvals, NSIS installers</td><td>Tested end to end on Windows 11 with services in Python, Node.js, Java and C++</td></tr><tr><td>macOS and Linux</td><td>Build and run the test suite and every template in CI; little manual testing of real apps</td></tr><tr><td>Bundled runtimes, <code>openshell.lock</code>, resource limits, compose-style CLI, agent sessions, remote access, bundles, release workflow, signing</td><td>Released in 0.3.0, covered by tests; limited real-world use so far</td></tr><tr><td>Android app</td><td>Builds in CI; not yet verified on a device; not in the Play Store</td></tr><tr><td>Automatic update installation, deep links, screenshot fallback, runtimes inside the Android app, device mesh discovery</td><td>Planned</td></tr></tbody></table></div>
+<p>Next on the roadmap: event-driven waiting instead of short polling loops, <code>cargo install</code> and npm distribution,
+automatic updates, deep links, the Android app on real devices and CPU limits on Linux. Later: optional isolation
+levels per service, signed bundle distribution (<code>openshell pull</code> / <code>push</code>), an optional container backend for
+individual services, an extension system and a shared runtime cache. See the <a href="roadmap.html">roadmap</a>.</p>
+<h2 id="18-conclusion">18. Conclusion<a class="anchor" href="#18-conclusion" aria-label="Link to this section">#</a></h2>
+<p>OpenShell treats the work behind a desktop window – starting, supervising, observing, limiting and shipping the
+processes an application is made of – as infrastructure that should be built once rather than by every team. A single
+readable configuration replaces launcher scripts, a generic Tauri shell replaces per-app native code, and a
+platform-neutral core carries the same application from a developer's laptop to an installer, a server or a phone.</p>
+<p>On top of that runtime, OpenShell gives AI agents a structured, permissioned and audited way to use applications
+through their own functions and to develop them through their runtime, files and interface. Because the agent layer is
+opt-in and policy-bound, an application can benefit from agents without handing them the user's computer.</p>
+<h2 id="further-reading">Further reading<a class="anchor" href="#further-reading" aria-label="Link to this section">#</a></h2>
+<ul><li><a href="getting-started.html">Getting started</a> and the <a href="tutorial.html">tutorial</a></li><li><a href="building-blocks.html">Building blocks</a> and <a href="languages.html">languages</a></li><li><a href="configuration.html">Configuration reference</a>, <a href="cli.html">CLI</a>, <a href="sdk.html">frontend SDK</a>, <a href="control-api.html">control API</a></li><li><a href="agents.html">Agent Interaction Layer</a> and the <a href="ai-app-development.html">guide for AI coding agents</a></li><li><a href="installers.html">Installers and releases</a>, <a href="platforms.html">platforms</a>, <a href="remote-access.html">remote access</a>,
+<a href="android-app.html">Android app</a></li><li><a href="architecture.html">Architecture</a>, <a href="security.html">security policy</a>, <a href="changelog.html">changelog</a></li></ul>
+        <div class="edit"><a href="https://github.com/RobinsSuperSchmiede/EDA/blob/main/docs/whitepaper.md" rel="noopener">View this page on GitHub</a></div>
+      </article>
+      <aside class="docs-toc"><h4>On this page</h4><a class="l2" href="#abstract">Abstract</a><a class="l2" href="#1-the-problem">1. The problem</a><a class="l3" href="#11-the-gap-behind-the-window">1.1 The gap behind the window</a><a class="l3" href="#12-applications-that-agents-can-use-and-change">1.2 Applications that agents can use and change</a><a class="l3" href="#13-what-openshell-sets-out-to-do">1.3 What OpenShell sets out to do</a><a class="l2" href="#2-design-principles">2. Design principles</a><a class="l2" href="#3-architecture-overview">3. Architecture overview</a><a class="l3" href="#31-components">3.1 Components</a><a class="l3" href="#32-one-core-three-operating-modes-several-hosts">3.2 One core, three operating modes, several hosts</a><a class="l3" href="#33-lifecycle-of-openshell-dev">3.3 Lifecycle of openshell dev</a><a class="l2" href="#4-the-application-model-openshelljson">4. The application model: openshell.json</a><a class="l3" href="#41-structure">4.1 Structure</a><a class="l3" href="#42-the-app-contract">4.2 The app contract</a><a class="l3" href="#43-variables">4.3 Variables</a><a class="l3" href="#44-building-blocks">4.4 Building blocks</a><a class="l2" href="#5-the-runtime">5. The runtime</a><a class="l3" href="#51-the-plan">5.1 The plan</a><a class="l3" href="#52-supervisors-and-service-states">5.2 Supervisors and service states</a><a class="l3" href="#53-processes-and-process-trees">5.3 Processes and process trees</a><a class="l3" href="#54-logs">5.4 Logs</a><a class="l3" href="#55-metrics">5.5 Metrics</a><a class="l3" href="#56-resource-limits">5.6 Resource limits</a><a class="l3" href="#57-frontend-serving">5.7 Frontend serving</a><a class="l3" href="#58-file-watching-and-hot-reload">5.8 File watching and hot reload</a><a class="l3" href="#59-built-in-databases">5.9 Built-in databases</a><a class="l3" href="#510-reproducible-runtimes-bundled-runtimes-requires-and-openshelllock">5.10 Reproducible runtimes: bundled runtimes, requires and openshell.lock</a><a class="l2" href="#6-platforms">6. Platforms</a><a class="l3" href="#61-runtime-adapters-and-capabilities">6.1 Runtime adapters and capabilities</a><a class="l3" href="#62-placement-and-lifecycle">6.2 Placement and lifecycle</a><a class="l3" href="#63-android-and-termux">6.3 Android and Termux</a><a class="l2" href="#7-the-desktop-shell">7. The desktop shell</a><a class="l2" href="#8-the-command-line-interface">8. The command-line interface</a><a class="l2" href="#9-the-agent-interaction-layer">9. The Agent Interaction Layer</a><a class="l3" href="#91-opt-in">9.1 Opt-in</a><a class="l3" href="#92-two-profiles">9.2 Two profiles</a><a class="l3" href="#93-transports">9.3 Transports</a><a class="l3" href="#94-the-tool-catalogue">9.4 The tool catalogue</a><a class="l3" href="#95-capabilities-the-applications-own-functions">9.5 Capabilities: the application&#x27;s own functions</a><a class="l3" href="#96-semantic-ui-automation">9.6 Semantic UI automation</a><a class="l3" href="#97-permissions-approvals-and-audit">9.7 Permissions, approvals and audit</a><a class="l3" href="#98-agent-sessions">9.8 Agent sessions</a><a class="l3" href="#99-models-and-providers">9.9 Models and providers</a><a class="l2" href="#10-control-api-and-remote-gateway">10. Control API and remote gateway</a><a class="l3" href="#101-the-control-api">10.1 The control API</a><a class="l3" href="#102-the-remote-gateway">10.2 The remote gateway</a><a class="l2" href="#11-the-frontend-sdk">11. The frontend SDK</a><a class="l2" href="#12-packaging-and-distribution">12. Packaging and distribution</a><a class="l3" href="#121-installers-without-per-app-compilation">12.1 Installers without per-app compilation</a><a class="l3" href="#122-installed-application-behaviour">12.2 Installed application behaviour</a><a class="l3" href="#123-portable-bundles-releases-signing-and-updates">12.3 Portable bundles, releases, signing and updates</a><a class="l2" href="#13-templates-and-material-for-ai-harnesses">13. Templates and material for AI harnesses</a><a class="l2" href="#14-security-model">14. Security model</a><a class="l3" href="#141-threats-considered">14.1 Threats considered</a><a class="l3" href="#142-controls">14.2 Controls</a><a class="l3" href="#143-limits">14.3 Limits</a><a class="l2" href="#15-performance">15. Performance</a><a class="l2" href="#16-comparison">16. Comparison</a><a class="l2" href="#17-status-and-roadmap">17. Status and roadmap</a><a class="l2" href="#18-conclusion">18. Conclusion</a><a class="l2" href="#further-reading">Further reading</a></aside>
+    </main>
+
+    <!-- chrome:footer -->
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="foot-grid">
+          <div class="foot-brand">
+            <a class="brand" href="../index.html"><img src="../assets/logo.png" alt="" />OpenShell</a>
+            <p>The app runtime that turns a web app and its backend into one desktop app. Free and open source under the MIT licence. Alpha, v0.3.0.</p>
+          </div>
+          <div>
+            <h4>Product</h4>
+            <a href="../download.html">Download</a>
+            <a href="../use.html">For users</a>
+            <a href="../teams.html">For teams</a>
+            <a href="../developers.html">For developers</a>
+            <a href="../agents.html">For AI agents</a>
+          </div>
+          <div>
+            <h4>Documentation</h4>
+            <a href="../docs/whitepaper.html">White paper</a>
+            <a href="../docs/getting-started.html">Getting started</a>
+            <a href="../docs/configuration.html">Configuration</a>
+            <a href="../docs/cli.html">CLI</a>
+            <a href="../docs/platforms.html">Platforms</a>
+            <a href="../docs/remote-access.html">Remote access</a>
+            <a href="../docs/index.html">All docs</a>
+          </div>
+          <div>
+            <h4>Project</h4>
+            <a href="https://github.com/RobinsSuperSchmiede/EDA">GitHub</a>
+            <a href="../docs/changelog.html">Changelog</a>
+            <a href="../docs/roadmap.html">Roadmap</a>
+            <a href="../docs/security.html">Security</a>
+            <a href="../docs/contributing.html">Contributing</a>
+            <a href="https://github.com/RobinsSuperSchmiede/EDA/blob/main/llms.txt">llms.txt</a>
+          </div>
+        </div>
+        <div class="foot-bottom">
+          <span>© OpenShell contributors · MIT</span>
+          <a class="right" href="#top-bar">Back to top ↑</a>
+        </div>
+      </div>
+    </footer>
+    <!-- /chrome:footer -->
+
+    <script src="../assets/search-index.js"></script>
+    <script src="../assets/site.js"></script>
+    <script src="../assets/pages.js"></script>
+  </body>
+</html>

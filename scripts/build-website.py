@@ -41,6 +41,7 @@ VERSION = read_version()
 # ---------------------------------------------------------------------------------------------- documents
 # (group, slug, source file, navigation label, one-line description for the hub)
 DOCS = [
+    ("Overview", "whitepaper", "docs/whitepaper.md", "White paper", "What OpenShell is, the problem it solves, its architecture and everything it can do – in one document."),
     ("Learn", "getting-started", "docs/getting-started.md", "Getting started", "Install OpenShell, create a first app or bring an existing project."),
     ("Learn", "tutorial", "docs/tutorial.md", "Tutorial", "Build a complete app – frontend, backend, agent functions and an installer – step by step."),
     ("Learn", "building-blocks", "docs/building-blocks.md", "Building blocks", "Frontend, backend, database, functions: use only what you need."),
@@ -63,7 +64,7 @@ DOCS = [
     ("Project", "security", "SECURITY.md", "Security policy", "Threat model and how to report a vulnerability."),
     ("Project", "contributing", "CONTRIBUTING.md", "Contributing", "Set up a development environment and where things live."),
 ]
-GROUPS = ["Learn", "Reference", "Ship and run", "AI agents", "Project"]
+GROUPS = ["Overview", "Learn", "Reference", "Ship and run", "AI agents", "Project"]
 DOC_BY_SOURCE = {src: slug for _g, slug, src, _l, _d in DOCS}
 
 # hand-written pages: key (data-page), file, navigation label
@@ -440,6 +441,7 @@ FOOTER = """<!-- chrome:footer -->
           </div>
           <div>
             <h4>Documentation</h4>
+            <a href="{root}docs/whitepaper.html">White paper</a>
             <a href="{root}docs/getting-started.html">Getting started</a>
             <a href="{root}docs/configuration.html">Configuration</a>
             <a href="{root}docs/cli.html">CLI</a>

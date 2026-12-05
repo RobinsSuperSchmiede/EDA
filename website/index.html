@@ -58,7 +58,7 @@
               <a class="cta" href="download.html"><span>Download</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
               <a class="btn btn--lg" href="#what">What is it exactly?</a>
             </div>
-            <p class="note rise">Open source · MIT · alpha · tested on Windows 11, builds for macOS and Linux</p>
+            <p class="note rise">Open source · MIT · alpha v0.3.0 · tested on Windows 11, builds for macOS and Linux · <a href="docs/whitepaper.html">Read the white paper →</a></p>
           </div>
           <div class="stage-slot rise"></div>
         </div>
@@ -341,6 +341,42 @@
             </ul>
           </div>
           <p class="sub reveal"><span class="mono">create</span> and <span class="mono">init</span> also add an <span class="mono">AGENTS.md</span> and a <span class="mono">CLAUDE.md</span> for coding agents. Delete them if you do not use agents.</p>
+        </div>
+      </section>
+
+      <!-- ============================================================ compose -->
+      <section id="compose">
+        <div class="wrap">
+          <div class="kicker reveal">New in 0.3</div>
+          <h2 class="reveal">Like Compose<br /><span class="soft">Without containers</span></h2>
+          <p class="lead reveal">
+            Services, dependencies, health checks and restart policies in one file – run as plain native processes. No
+            daemon, no VM, no images. Version 0.3 adds the parts you would miss from Compose, and makes the shell itself
+            almost free while it idles.
+          </p>
+          <div class="stack mt-m">
+            <div class="term reveal"><span class="c">$</span> openshell up -d
+<span class="c">$</span> openshell ps
+  shell:   15.3 MB · 0.2% CPU · sampling every 10s
+
+  SERVICE   STATE     PORT   CPU    MEMORY
+  backend   <span class="g">running</span>   52470  0.3%   29 MB
+  worker    <span class="g">running</span>   -      12.0%  88 MB
+
+<span class="c">$</span> openshell exec backend -- python -m pip list
+<span class="c">$</span> openshell runtime install --locked
+  python 3.12.7  <span class="g">✓</span> sha256 matches openshell.lock
+<span class="c">$</span> openshell down</div>
+            <div class="codeblock reveal" data-lang="json"><pre><code>{ "name": "worker", "command": ["python", "worker.py"], "restart": "always",
+  "limits": { "memory_mb": 512, "cpu_percent": 50, "processes": 8 } }</code></pre></div>
+            <div class="tiles tiles--2 mt-0">
+              <div class="tile reveal"><span class="tag">limits</span><h3>Resource limits</h3><p>Memory, CPU and process count per service, for the whole process tree. Hard limits through a job object on Windows, a watchdog everywhere else.</p></div>
+              <div class="tile reveal"><span class="tag">lockfile</span><h3>openshell.lock</h3><p>Bundled Python, Node.js and JRE pinned by version, URL and SHA-256 per system. <span class="mono">--locked</span> in CI, <span class="mono">--update</span> to upgrade.</p></div>
+              <div class="tile reveal"><span class="tag">cli</span><h3>up, down, ps, exec</h3><p>Compose-style commands. <span class="mono">exec</span> runs a command with a service's working directory, environment and runtimes.</p></div>
+              <div class="tile reveal"><span class="tag">footprint</span><h3>Quiet when idle</h3><p>0.23 % of one core with nobody watching, 15 MB of memory, 14 threads – measured on Windows 11 and guarded by a benchmark in CI.</p></div>
+            </div>
+          </div>
+          <div class="callout mt-s reveal"><b>Still not Docker.</b> There is no image format and no isolation between processes: services run with the user's rights. A service over its memory or process limit is stopped and restarted by its <span class="mono">restart</span> policy; CPU limits are hard on Windows and not yet available on macOS and Linux. Optional isolation levels are on the <a href="docs/roadmap.html">roadmap</a>.</div>
         </div>
       </section>
 
@@ -712,9 +748,10 @@ openshell mcp --app --start</div>
               <tbody>
                 <tr><td>Runtime, window, CLI, MCP</td><td><span class="pill">tested</span></td><td>End to end on Windows 11: services in Python, Node.js, Java and C++, monitoring, both MCP profiles, approvals, NSIS installers.</td></tr>
                 <tr><td>macOS and Linux</td><td><span class="pill wip">builds in CI</span></td><td>The shell's tests and the desktop build run in CI. Little manual testing of real apps.</td></tr>
-                <tr><td>Release workflow, bundles, signing, remote access</td><td><span class="pill wip">on main</span></td><td>Implemented and documented. Part of the next release.</td></tr>
+                <tr><td>Resource limits, <span class="mono">openshell.lock</span>, <span class="mono">up</span> / <span class="mono">down</span> / <span class="mono">ps</span> / <span class="mono">exec</span>, lower idle footprint</td><td><span class="pill">v0.3.0</span></td><td>New in this release, with tests and a benchmark in CI. CPU limits only on Windows so far.</td></tr>
+                <tr><td>Release workflow, bundles, signing, remote access</td><td><span class="pill">v0.3.0</span></td><td>Released and documented, covered by tests. Little real-world use so far.</td></tr>
                 <tr><td>Android app</td><td><span class="pill wip">in progress</span></td><td>Builds in CI. Not yet run on a device, not in the Play Store.</td></tr>
-                <tr><td>Bundled runtimes, version requirements, agent sessions, device scopes, agents opt-in</td><td><span class="pill wip">on main</span></td><td>Implemented with tests; part of the next release.</td></tr>
+                <tr><td>Bundled runtimes, version requirements, agent sessions, device scopes, agents opt-in</td><td><span class="pill">v0.3.0</span></td><td>Released with tests. Agents are now off until an app opts in.</td></tr>
                 <tr><td>Auto-install updates, screenshot fallback, runtimes inside the Android app</td><td><span class="pill plan">planned</span></td><td>See the <a href="docs/roadmap.html">roadmap</a>.</td></tr>
               </tbody>
             </table>
@@ -735,6 +772,37 @@ openshell mcp --app --start</div>
         </div>
       </section>
 
+      <!-- ============================================================ white paper -->
+      <section id="whitepaper">
+        <div class="wrap">
+          <div class="kicker reveal">White paper</div>
+          <h2 class="reveal">The whole picture<br /><span class="soft">In one document</span></h2>
+          <p class="lead reveal">
+            What OpenShell is, the problem it solves, how it is built and everything it can do – written from the code,
+            with the limits stated. For the colleague who asks “what exactly is this?”, and for your security review.
+          </p>
+          <div class="two mt-m">
+            <ul class="ticks reveal">
+              <li><span><b>The problem</b>: the gap behind the window, and agents that need a safe way in</span></li>
+              <li><span><b>The application model</b>: <span class="mono">openshell.json</span>, the app contract, building blocks</span></li>
+              <li><span><b>The runtime</b>: supervisors, health probes, restarts, logs, metrics, resource limits, <span class="mono">openshell.lock</span></span></li>
+              <li><span><b>Platforms</b>: adapters for desktop, server, Android and Termux</span></li>
+            </ul>
+            <ul class="ticks reveal">
+              <li><span><b>The agent layer</b>: profiles, 32 tools by scope, approvals, audit, sessions</span></li>
+              <li><span><b>Control API and remote gateway</b>: tokens, allowlist, TLS, exposed services</span></li>
+              <li><span><b>Shipping</b>: installers, <span class="mono">.osapp</span> bundles, releases, signing, updates</span></li>
+              <li><span><b>Security model, performance, comparison and roadmap</b></span></li>
+            </ul>
+          </div>
+          <div class="actions reveal">
+            <a class="cta" href="docs/whitepaper.html"><span>Read the white paper</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
+            <a class="btn btn--lg" href="https://github.com/RobinsSuperSchmiede/EDA/blob/main/docs/whitepaper.md">Markdown on GitHub</a>
+          </div>
+          <p class="sub reveal">Print the page or save it as PDF from your browser – it is laid out for paper.</p>
+        </div>
+      </section>
+
       <!-- ============================================================ documentation -->
       <section id="docs">
         <div class="wrap">
@@ -748,7 +816,7 @@ openshell mcp --app --start</div>
             <a class="doc-card reveal" href="docs/remote-access.html"><h3>Remote access</h3><p>Use an app from your other devices, safely.</p></a>
             <a class="doc-card reveal" href="docs/agents.html"><h3>AI agents</h3><p>MCP profiles, tools, permissions and approvals.</p></a>
           </div>
-          <div class="actions reveal"><a class="btn btn--lg" href="docs/index.html">Browse all documentation</a><a class="btn btn--lg" href="docs/roadmap.html">Roadmap</a><a class="btn btn--lg" href="docs/changelog.html">Changelog</a></div>
+          <div class="actions reveal"><a class="btn btn--lg" href="docs/index.html">Browse all documentation</a><a class="btn btn--lg" href="docs/whitepaper.html">White paper</a><a class="btn btn--lg" href="docs/roadmap.html">Roadmap</a><a class="btn btn--lg" href="docs/changelog.html">Changelog</a></div>
         </div>
       </section>
 
@@ -783,6 +851,8 @@ curl -fsSL https://raw.githubusercontent.com/RobinsSuperSchmiede/EDA/main/script
           <div class="faq">
             <details class="reveal"><summary>Do I have to rewrite my app?</summary><p>No. Your frontend and backend stay normal projects. OpenShell reads an <span class="mono">openshell.json</span> and runs them – the shell is never compiled into your app, so improving the shell improves every app.</p></details>
             <details class="reveal"><summary>Why not just Tauri, Electron or Docker?</summary><p>If your app is a frontend and some Rust, use Tauri directly. If you need the same Chromium and Node in every copy, use Electron. If you ship server software, use containers. OpenShell is for a web frontend plus a backend in another language that should become one installer, without you writing the process management. The <a href="#why">comparison above</a> has the details.</p></details>
+            <details class="reveal"><summary>How heavy is it?</summary><p>Light. Measured on Windows 11 with a small app: the shell itself uses about 15 MB of memory, 0.23 % of one core while idle and 14 threads, and starts all services in under half a second. The services are your own processes, with no container or VM around them. Numbers and method are in the <a href="docs/whitepaper.html#15-performance">white paper</a>.</p></details>
+            <details class="reveal"><summary>Is there one document I can hand to my team?</summary><p>Yes: the <a href="docs/whitepaper.html">white paper</a> explains the problem, the architecture, every feature and the security model in one place, and says what is tested and what is not.</p></details>
             <details class="reveal"><summary>Why is it called OpenShell?</summary><p>The shell is the layer around your app: the window, the process supervision and the packaging. It is not a command shell and not an operating system. The command line tool is called <span class="mono">openshell</span> only because it is the program that controls that layer.</p></details>
             <details class="reveal"><summary>Do I have to use the AI parts?</summary><p>No. The agent layer is off unless an app opts in with <span class="mono">"agents": { "enabled": true }</span>; templates and <span class="mono">init</span> do that, <span class="mono">openshell agents disable</span> closes it again. <span class="mono">create</span> and <span class="mono">init</span> add an <span class="mono">AGENTS.md</span> and a <span class="mono">CLAUDE.md</span> to your project; delete them if you like.</p></details>
             <details class="reveal"><summary>Does it work with my language?</summary><p>If your backend can read <span class="mono">PORT</span>, bind 127.0.0.1 and answer <span class="mono">/health</span>, yes. Python, Node.js, Java and C++ are tested end to end; Go, Rust and .NET follow the same contract with less testing. OpenShell does not install runtimes for you. See <a href="#languages">languages and runtimes</a>.</p></details>
@@ -831,6 +901,7 @@ curl -fsSL https://raw.githubusercontent.com/RobinsSuperSchmiede/EDA/main/script
           </div>
           <div>
             <h4>Documentation</h4>
+            <a href="docs/whitepaper.html">White paper</a>
             <a href="docs/getting-started.html">Getting started</a>
             <a href="docs/configuration.html">Configuration</a>
             <a href="docs/cli.html">CLI</a>

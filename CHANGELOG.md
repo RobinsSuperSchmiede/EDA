@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **White paper** (`docs/whitepaper.md`, on the website under *Docs → White paper*): what OpenShell is, the problem it
+  solves, its architecture and every feature as of 0.3.0, with the security model, performance numbers and status.
+  Linked from the README, the docs index, `llms.txt` and the website; docs pages print cleanly (save as PDF).
+
+### Changed
+- Website updated for 0.3.0: a "New in 0.3" section on the landing page (resource limits, `openshell.lock`,
+  `up` / `down` / `ps` / `exec`, idle footprint), maturity tables that mark 0.3.0 features as released, and download
+  cards for the Termux (Android ARM64) and Linux ARM64 command-line builds.
+
 ## [0.3.0] - 2026-12-05
 
 ### Changed (breaking)

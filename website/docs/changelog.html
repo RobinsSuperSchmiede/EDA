@@ -35,13 +35,21 @@
     <!-- /chrome:header -->
 
     <main class="docs">
-      <aside class="docs-nav" id="docs-nav"><div class="docs-search"><input type="search" id="doc-search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs" /><div class="search-results" id="search-results" hidden></div></div><nav aria-label="Documentation"><a class="docs-home" href="index.html">Overview</a><h4>Learn</h4><a href="getting-started.html">Getting started</a><a href="tutorial.html">Tutorial</a><a href="building-blocks.html">Building blocks</a><a href="languages.html">Languages</a><h4>Reference</h4><a href="configuration.html">Configuration</a><a href="cli.html">CLI</a><a href="sdk.html">Frontend SDK</a><a href="control-api.html">Control API</a><h4>Ship and run</h4><a href="installers.html">Installers and releases</a><a href="platforms.html">Platforms</a><a href="remote-access.html">Remote access</a><a href="android-app.html">Android app</a><h4>AI agents</h4><a href="agents.html">Agent Interaction Layer</a><a href="ai.html">AI material</a><a href="ai-app-development.html">Building apps with AI</a><h4>Project</h4><a href="architecture.html">Architecture</a><a href="platform-milestones.html">Platform milestones</a><a href="roadmap.html">Roadmap</a><a href="changelog.html" aria-current="page">Changelog</a><a href="security.html">Security policy</a><a href="contributing.html">Contributing</a></nav></aside>
+      <aside class="docs-nav" id="docs-nav"><div class="docs-search"><input type="search" id="doc-search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs" /><div class="search-results" id="search-results" hidden></div></div><nav aria-label="Documentation"><a class="docs-home" href="index.html">Overview</a><h4>Overview</h4><a href="whitepaper.html">White paper</a><h4>Learn</h4><a href="getting-started.html">Getting started</a><a href="tutorial.html">Tutorial</a><a href="building-blocks.html">Building blocks</a><a href="languages.html">Languages</a><h4>Reference</h4><a href="configuration.html">Configuration</a><a href="cli.html">CLI</a><a href="sdk.html">Frontend SDK</a><a href="control-api.html">Control API</a><h4>Ship and run</h4><a href="installers.html">Installers and releases</a><a href="platforms.html">Platforms</a><a href="remote-access.html">Remote access</a><a href="android-app.html">Android app</a><h4>AI agents</h4><a href="agents.html">Agent Interaction Layer</a><a href="ai.html">AI material</a><a href="ai-app-development.html">Building apps with AI</a><h4>Project</h4><a href="architecture.html">Architecture</a><a href="platform-milestones.html">Platform milestones</a><a href="roadmap.html">Roadmap</a><a href="changelog.html" aria-current="page">Changelog</a><a href="security.html">Security policy</a><a href="contributing.html">Contributing</a></nav></aside>
       <article class="prose" data-source="CHANGELOG.md">
         <div class="crumbs"><a href="index.html">Docs</a><span>/</span><span>Project</span></div>
         <h1 id="changelog">Changelog</h1>
 <p>All notable changes to this project are documented here. The format follows
 <a href="https://keepachangelog.com/en/1.1.0/" rel="noopener">Keep a Changelog</a> and the project uses <a href="https://semver.org/" rel="noopener">Semantic Versioning</a>.</p>
 <h2 id="unreleased"><a href="https://github.com/RobinsSuperSchmiede/EDA/compare/v0.3.0...HEAD" rel="noopener">Unreleased</a><a class="anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
+<h3 id="added">Added<a class="anchor" href="#added" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>White paper</strong> (<code>docs/whitepaper.md</code>, on the website under <em>Docs → White paper</em>): what OpenShell is, the problem it
+solves, its architecture and every feature as of 0.3.0, with the security model, performance numbers and status.
+Linked from the README, the docs index, <code>llms.txt</code> and the website; docs pages print cleanly (save as PDF).</li></ul>
+<h3 id="changed">Changed<a class="anchor" href="#changed" aria-label="Link to this section">#</a></h3>
+<ul><li>Website updated for 0.3.0: a "New in 0.3" section on the landing page (resource limits, <code>openshell.lock</code>,
+<code>up</code> / <code>down</code> / <code>ps</code> / <code>exec</code>, idle footprint), maturity tables that mark 0.3.0 features as released, and download
+cards for the Termux (Android ARM64) and Linux ARM64 command-line builds.</li></ul>
 <h2 id="030---2026-12-05"><a href="https://github.com/RobinsSuperSchmiede/EDA/compare/v0.2.1...v0.3.0" rel="noopener">0.3.0</a> - 2026-12-05<a class="anchor" href="#030---2026-12-05" aria-label="Link to this section">#</a></h2>
 <h3 id="changed-breaking">Changed (breaking)<a class="anchor" href="#changed-breaking" aria-label="Link to this section">#</a></h3>
 <ul><li><strong>AI agents are opt-in.</strong> <code>agents.enabled</code> defaults to <code>false</code>. While it is off, <code>/mcp</code>, <code>/mcp/app</code>, the tools
@@ -60,7 +68,7 @@ threads in the measurement above.</li><li>Release builds use fat LTO with one co
 builds take longer).</li><li><strong>Benchmark</strong>: <code>scripts/bench.py</code> measures startup, the shell's memory, idle CPU with and without observers and
 threads from the operating system's view; <code>--compare</code> fails on regressions, <code>--budget</code> on absolute budgets (CI job
 <code>bench</code>).</li></ul>
-<h3 id="added">Added<a class="anchor" href="#added" aria-label="Link to this section">#</a></h3>
+<h3 id="added-1">Added<a class="anchor" href="#added-1" aria-label="Link to this section">#</a></h3>
 <ul><li><strong>Resource limits</strong> per service (<code>services[].limits</code>: <code>memory_mb</code>, <code>cpu_percent</code>, <code>processes</code>) for the whole
 process tree. Windows enforces CPU rate and process count with a job object per service; a watchdog in the
 runtime stops services over their memory (all platforms) or process limit (macOS, Linux, Android) and restarts
@@ -129,7 +137,7 @@ purple, amber, mono), hero variants, surfaces and background settings; <code>ind
 <ul><li>HTML5 drag and drop works in the app window: Tauri's drag and drop handler is off, so <code>dragover</code> and <code>drop</code> reach
 the page (on Windows they did not). Files dropped on the window arrive as in a browser (<code>dataTransfer.files</code>).</li></ul>
 <h2 id="020---2026-11-19"><a href="https://github.com/RobinsSuperSchmiede/EDA/compare/v0.1.0...v0.2.0" rel="noopener">0.2.0</a> - 2026-11-19<a class="anchor" href="#020---2026-11-19" aria-label="Link to this section">#</a></h2>
-<h3 id="added-1">Added<a class="anchor" href="#added-1" aria-label="Link to this section">#</a></h3>
+<h3 id="added-2">Added<a class="anchor" href="#added-2" aria-label="Link to this section">#</a></h3>
 <ul><li><code>window.title_bar: "overlay"</code>: the frontend draws its own title bar. Windows and Linux get a window without the
 system title bar (edges still resize), macOS keeps its window buttons over the content. The desktop window offers
 <code>window.__OPENSHELL__.window</code> (<code>minimize</code>, <code>toggleMaximize</code>, <code>close</code>, <code>isMaximized</code>, <code>showMenu</code>, plus <code>title_bar</code>
@@ -137,7 +145,7 @@ and <code>os</code>); elements with <code>data-tauri-drag-region</code> move the
 the app's frontend origin only. OpenShell's loading screen shows a minimal title bar in this mode.</li><li>The title bar menu (services, reload, window actions) is available on every platform via <code>showMenu()</code>.</li></ul>
 <h2 id="010---2026-11-17"><a href="https://github.com/RobinsSuperSchmiede/EDA/releases/tag/v0.1.0" rel="noopener">0.1.0</a> - 2026-11-17<a class="anchor" href="#010---2026-11-17" aria-label="Link to this section">#</a></h2>
 <p>First public alpha.</p>
-<h3 id="added-2">Added<a class="anchor" href="#added-2" aria-label="Link to this section">#</a></h3>
+<h3 id="added-3">Added<a class="anchor" href="#added-3" aria-label="Link to this section">#</a></h3>
 <ul><li>Tauri 2 desktop shell: window, WebView, loading screen, runtime panel, tray, notifications, approval dialogs,
 single instance, title bar right-click menu with live service monitoring (Windows).</li><li>Runtime manager: services in dependency order, setup and build steps, HTTP/TCP health checks, restart policies with
 backoff, logs, dynamic ports and <code>${...}</code> variables, static frontend server with reverse proxy, file watching,
@@ -148,7 +156,7 @@ discovery.</li><li>CLI: <code>init</code>, <code>create</code>, <code>dev</code>
 (<code>openshell guide</code>) and a Claude Code skill; every new project gets its own <code>AGENTS.md</code>.</li><li>Release workflow with prebuilt binaries for Windows, macOS (arm64, x86_64) and Linux, plus install scripts.</li></ul>
         <div class="edit"><a href="https://github.com/RobinsSuperSchmiede/EDA/blob/main/CHANGELOG.md" rel="noopener">View this page on GitHub</a></div>
       </article>
-      <aside class="docs-toc"><h4>On this page</h4><a class="l2" href="#unreleased">[Unreleased]</a><a class="l2" href="#030---2026-12-05">[0.3.0] - 2026-12-05</a><a class="l3" href="#changed-breaking">Changed (breaking)</a><a class="l3" href="#performance">Performance</a><a class="l3" href="#added">Added</a><a class="l2" href="#021---2026-11-19">[0.2.1] - 2026-11-19</a><a class="l3" href="#fixed">Fixed</a><a class="l2" href="#020---2026-11-19">[0.2.0] - 2026-11-19</a><a class="l3" href="#added-1">Added</a><a class="l2" href="#010---2026-11-17">[0.1.0] - 2026-11-17</a><a class="l3" href="#added-2">Added</a></aside>
+      <aside class="docs-toc"><h4>On this page</h4><a class="l2" href="#unreleased">[Unreleased]</a><a class="l3" href="#added">Added</a><a class="l3" href="#changed">Changed</a><a class="l2" href="#030---2026-12-05">[0.3.0] - 2026-12-05</a><a class="l3" href="#changed-breaking">Changed (breaking)</a><a class="l3" href="#performance">Performance</a><a class="l3" href="#added-1">Added</a><a class="l2" href="#021---2026-11-19">[0.2.1] - 2026-11-19</a><a class="l3" href="#fixed">Fixed</a><a class="l2" href="#020---2026-11-19">[0.2.0] - 2026-11-19</a><a class="l3" href="#added-2">Added</a><a class="l2" href="#010---2026-11-17">[0.1.0] - 2026-11-17</a><a class="l3" href="#added-3">Added</a></aside>
     </main>
 
     <!-- chrome:footer -->
@@ -169,6 +177,7 @@ discovery.</li><li>CLI: <code>init</code>, <code>create</code>, <code>dev</code>
           </div>
           <div>
             <h4>Documentation</h4>
+            <a href="../docs/whitepaper.html">White paper</a>
             <a href="../docs/getting-started.html">Getting started</a>
             <a href="../docs/configuration.html">Configuration</a>
             <a href="../docs/cli.html">CLI</a>

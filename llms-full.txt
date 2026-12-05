@@ -23,7 +23,7 @@ FILE: README.md
 ![MCP](https://img.shields.io/badge/MCP-ready-6E56CF)
 ![Status](https://img.shields.io/badge/status-alpha-yellow)
 
-[Quick start](#quick-start) · [Usage](#using-openshell) · [AI agents](#ai-agents) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Deutsch](README.de.md)
+[Quick start](#quick-start) · [Usage](#using-openshell) · [AI agents](#ai-agents) · [White paper](docs/whitepaper.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Deutsch](README.de.md)
 
 </div>
 
@@ -39,6 +39,9 @@ LM Studio, any MCP client) can *use* the app through its own functions and *deve
 permission-checked interface – without clicking through the UI.
 
 > **Build the shell once. Build applications on top of it. Let agents use and evolve them.**
+
+📄 **[Read the OpenShell white paper](docs/whitepaper.md)** – the problem, the architecture and everything OpenShell
+can do, in one document (also part of the website's docs).
 
 ## Contents
 
@@ -279,6 +282,7 @@ ui_snapshot`, …) and the packaging steps on its own. See [docs/ai/README.md](d
 
 | | |
 |---|---|
+| [**White paper**](docs/whitepaper.md) | What OpenShell is, the problem it solves, its architecture and all features in one document |
 | [Getting started](docs/getting-started.md) | Install, first app, existing projects |
 | [Tutorial](docs/tutorial.md) | Build a complete app step by step |
 | [Building blocks](docs/building-blocks.md) | Frontend, backend, database, functions – use only what you need |

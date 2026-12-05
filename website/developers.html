@@ -200,7 +200,9 @@ openshell add backend --lang node                   # add blocks later, in any o
                   <tr><td>Logs, errors only</td><td><code>openshell logs backend -f --errors</code></td></tr>
                   <tr><td>Restart, stop, start a service</td><td><code>restart backend</code> · <code>stop worker</code> · <code>run worker</code></td></tr>
                   <tr><td>Check the setup</td><td><code>openshell doctor</code></td></tr>
-                  <tr><td>Production mode in the background</td><td><code>openshell start --detach</code></td></tr>
+                  <tr><td>Production mode in the background</td><td><code>openshell start --detach</code> · <code>openshell up -d</code></td></tr>
+                  <tr><td>Run a command as a service would</td><td><code>openshell exec backend -- python -m pip list</code></td></tr>
+                  <tr><td>Pin bundled runtimes for CI</td><td><code>openshell runtime install --locked</code></td></tr>
                 </tbody>
               </table>
             </div>
@@ -209,10 +211,11 @@ openshell add backend --lang node                   # add blocks later, in any o
               <li><span>Frontends <b>hot-reload</b>; static ones reload the window.</span></li>
               <li><span>A crashing service restarts with backoff and is marked <b>failed</b> after five crashes a minute.</span></li>
               <li><span>Right-click the title bar for the <b>runtime panel</b>: state, CPU, memory and logs.</span></li>
+              <li><span>Cap a service with <span class="mono">"limits": { "memory_mb": 512 }</span>; over the limit it is stopped and restarted.</span></li>
               <li><span>Every <span class="mono">create</span> and <span class="mono">init</span> adds an <b>AGENTS.md</b> so coding agents know the rules.</span></li>
             </ul>
           </div>
-          <p class="sub reveal">All commands: <a href="docs/cli.html">CLI reference</a>.</p>
+          <p class="sub reveal">All commands: <a href="docs/cli.html">CLI reference</a>. How the runtime works underneath: the <a href="docs/whitepaper.html#5-the-runtime">white paper</a>.</p>
         </div>
       </section>
 
@@ -386,6 +389,7 @@ cargo run -p openshell-cli -- --help</code></pre></div>
           </div>
           <div>
             <h4>Documentation</h4>
+            <a href="docs/whitepaper.html">White paper</a>
             <a href="docs/getting-started.html">Getting started</a>
             <a href="docs/configuration.html">Configuration</a>
             <a href="docs/cli.html">CLI</a>

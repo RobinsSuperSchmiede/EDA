@@ -99,9 +99,15 @@
             <div class="dl-card reveal" data-os="android">
               <span class="pill dl-flag">recommended for you</span>
               <h3>Android</h3>
-              <p>Run the command line in Termux today. The native OpenShell app for Android is in progress and not in the Play Store yet.</p>
-              <div class="file">Termux: install script below · CLI-only build comes with the next release</div>
-              <div class="actions"><a class="btn btn--lg" href="use.html#i-android">Android instructions</a></div>
+              <p>The command line for Termux (64-bit ARM): create, run and bundle apps on the phone. The native OpenShell app for Android is in progress and not in the Play Store yet.</p>
+              <div class="file">openshell-aarch64-linux-android.tar.gz · or the install script below</div>
+              <div class="actions"><a class="btn btn--lg" href="https://github.com/RobinsSuperSchmiede/EDA/releases/latest/download/openshell-aarch64-linux-android.tar.gz">Download .tar.gz</a><a class="btn btn--lg" href="use.html#i-android">Android instructions</a></div>
+            </div>
+            <div class="dl-card reveal">
+              <h3>Linux · ARM64</h3>
+              <p>The command line only, for servers and boards such as a Raspberry Pi. Apps run headless; open them in a browser.</p>
+              <div class="file">openshell-aarch64-unknown-linux-gnu.tar.gz</div>
+              <div class="actions"><a class="btn btn--lg" href="https://github.com/RobinsSuperSchmiede/EDA/releases/latest/download/openshell-aarch64-unknown-linux-gnu.tar.gz">Download .tar.gz</a></div>
             </div>
             <div class="dl-card reveal">
               <h3>From source</h3>
@@ -184,7 +190,7 @@ cargo build --release
               <li><span>Needs a stable <b>Rust</b> toolchain. On Linux also the Tauri system packages.</span></li>
               <li><span>Set <span class="mono">OPENSHELL_DESKTOP</span> if the desktop binary lives elsewhere.</span></li>
               <li><span>Run <b>openshell doctor</b> to see what is missing.</span></li>
-              <li><span>Features marked “on main” on this site are available this way before the next release.</span></li>
+              <li><span>Changes on <span class="mono">main</span> that are not released yet are listed under <a href="docs/changelog.html">Unreleased</a> in the changelog.</span></li>
             </ul>
           </div>
         </div>
@@ -239,6 +245,7 @@ cargo build --release
           </div>
           <div>
             <h4>Documentation</h4>
+            <a href="docs/whitepaper.html">White paper</a>
             <a href="docs/getting-started.html">Getting started</a>
             <a href="docs/configuration.html">Configuration</a>
             <a href="docs/cli.html">CLI</a>

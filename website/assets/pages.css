@@ -1138,3 +1138,75 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ------------------------------------------------------------------ print (docs pages, e.g. the white paper as PDF) */
+@media print {
+  :root,
+  html[data-theme] {
+    --bg: #ffffff;
+    --deep: #f4f5f4;
+    --card: #ffffff;
+    --raised: #eceeed;
+    --wait: #8a5a00;
+    --line: rgba(0, 0, 0, 0.14);
+    --line-strong: rgba(0, 0, 0, 0.24);
+    --text-1: #111312;
+    --text-2: #2b2f2d;
+    --text-3: #5b615e;
+    --accent-ink: #0b5a36;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+  }
+  #field,
+  .top-fade,
+  .top,
+  .site-footer,
+  .docs-nav,
+  .docs-toc,
+  .crumbs,
+  .prose .edit,
+  .anchor,
+  .codeblock::before {
+    display: none !important;
+  }
+  .docs {
+    display: block;
+    max-width: none;
+    padding: 0;
+  }
+  .prose {
+    max-width: none;
+    font-size: 11pt;
+    line-height: 1.5;
+  }
+  .prose h1 {
+    font-size: 26pt;
+  }
+  .prose h2 {
+    margin-top: 28pt;
+    font-size: 17pt;
+    break-after: avoid;
+  }
+  .prose h3 {
+    font-size: 13pt;
+    break-after: avoid;
+  }
+  .prose pre,
+  .prose table,
+  .prose blockquote {
+    break-inside: avoid;
+  }
+  .codeblock pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 8.5pt;
+  }
+  .table-wrap {
+    overflow: visible !important;
+  }
+  .prose a {
+    text-decoration: none;
+  }
+}

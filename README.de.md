@@ -6,7 +6,7 @@
 
 **Jede Web-App als native Desktop-App – verwaltet von einer Runtime, die Menschen *und* KI-Agenten bedienen können.**
 
-[English](README.md) · [Dokumentation (englisch)](docs/README.md) · [Konzept (deutsch)](docs/concept/README.md)
+[English](README.md) · [White Paper (englisch)](docs/whitepaper.md) · [Dokumentation (englisch)](docs/README.md) · [Konzept (deutsch)](docs/concept/README.md)
 
 </div>
 
