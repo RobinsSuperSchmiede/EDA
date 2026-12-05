@@ -1,6 +1,7 @@
 # OpenShell White Paper
 
-**A native app runtime for web stacks – supervised, packaged and operable by people and AI agents**
+**Full-stack apps that anyone can run – and that people and their own AI harnesses can keep changing, without
+recompiling anything**
 
 Version 0.3.0 · December 2026 · Status: alpha · Licence: MIT ·
 Source: [github.com/RobinsSuperSchmiede/EDA](https://github.com/RobinsSuperSchmiede/EDA)
@@ -10,68 +11,111 @@ Source: [github.com/RobinsSuperSchmiede/EDA](https://github.com/RobinsSuperSchmi
 
 ## Abstract
 
-Many useful applications are a web frontend plus a backend written in Python, Node.js, Java, C++, Go, Rust or .NET.
-Turning such a stack into an application that people can install and run on their own computer is surprisingly hard:
-someone has to start the backend, allocate its port, wait until it is healthy, restart it when it crashes, keep its
-logs, stop it cleanly, ship the right interpreter with it and build an installer for every operating system. Desktop
-frameworks such as Tauri and Electron solve the window; they leave everything behind the window to the developer.
+A full-stack application – a web frontend, a backend in Python, Node.js, Java, C++, Go, Rust or .NET, perhaps a
+database – is easy to build and hard to hand to someone else. To run it, a person needs the right interpreter, has to
+start the backend, find its port, keep it running and stop it again. To change it, they need the developer's
+toolchain and usually a rebuild of the whole program. Most people cannot do either, so most full-stack software never
+leaves the computer it was written on.
 
-OpenShell is that missing layer. An application describes its frontend, services, databases and functions in one
-declarative file, `openshell.json`. A generic shell – built once in Rust on Tauri 2 – reads the file, runs every part
-as a supervised native process, shows the frontend in a native window, reloads on code changes and packages the
-result as a branded installer or a portable bundle. The same core runs on desktops, headless servers and Android.
+OpenShell – the "EDA shell", short for *Evolving Desktop App* – closes both gaps. An application is a normal project
+folder with one declarative file, `openshell.json`, that describes its frontend, services, databases and functions. A
+generic shell, built once in Rust on Tauri 2, reads that file and does the rest: it starts and supervises every part as
+a native process, shows the frontend in a native window, keeps data in the user's profile and packages the result as
+an installer or a portable bundle. The user installs and opens an app like any other app; they need no programming
+knowledge and no development tools.
 
-Every OpenShell application can, if its author opts in, also be operated by AI agents. A permission-checked agent
-layer exposes the application's own functions – and, for coding agents, its runtime, logs, files and user interface –
-over the Model Context Protocol (MCP) and plain HTTP/JSON, with permission scopes, human approvals and an audit log.
+What makes OpenShell different is that the application never becomes a sealed binary. It stays a project folder of
+readable files – also inside an installer or a bundle. A person, or increasingly their own AI harness such as Claude
+Code, Codex or Cursor, can change the frontend, a backend service, the database schema or the app's functions. Run in
+development mode, the app picks every change up while it runs: the window reloads, services restart and compiled
+services are rebuilt by the runtime. Packaging the changed app again takes one command. The shell itself is never
+recompiled. A permission-checked agent layer (MCP and HTTP/JSON, with scopes, human approvals and an audit log)
+gives those agents a safe, structured way to *use* an app through its own functions and to *develop* it through its
+runtime, logs, files and user interface.
 
-This paper describes the problem OpenShell addresses, its design, its architecture and everything it can do as of
-version 0.3.0. It is based on the source code and the reference documentation in the repository; where a feature is
-partial or planned, the paper says so.
+The same core runs on Windows, macOS, Linux, headless servers and Android. In Termux, a phone becomes a complete
+development machine: an app can be created, run, changed by an AI agent and bundled without a computer, and the
+bundle then runs unchanged on every other OpenShell host. In a time when software is increasingly adapted by AI
+rather than shipped once and frozen, this flexibility – apps that stay open to change, on every device – is the core
+idea of OpenShell.
+
+This paper describes the problem, the design, the architecture and everything OpenShell can do as of version 0.3.0.
+It is based on the source code and the reference documentation in the repository; where a feature is partial or
+planned, the paper says so.
 
 ## 1. The problem
 
-### 1.1 The gap behind the window
+### 1.1 Full-stack apps are hard to use for anyone but their developer
 
-A typical team or individual developer already has a working web application: a React, Vue, Svelte or plain HTML
-frontend and an HTTP backend in whatever language suited the job. There are good reasons to deliver it as a desktop
-application instead of a website – data that must stay on the user's machine, offline use, access to local files and
-hardware, internal tools without a server to operate, or simply a product that users install.
+Web technology has made it easy to build useful applications: a React, Vue, Svelte or plain HTML frontend and an HTTP
+backend in whatever language suits the job – a Python script with a small API, a Java service, a C++ engine. With AI
+coding agents, people who are not professional developers build such applications too.
 
-The available options each cover part of the job:
+Using one is another matter. A person who receives a full-stack project has to install the right runtimes, run setup
+commands, start the processes in the right order, know which port to open in the browser, restart what crashes and
+shut everything down again. That is a developer's routine, not a user's. The usual ways out each cover only part of
+it:
 
-| Option | What it provides | What is left to the developer |
+| Option | What it provides | What is left to the developer – or the user |
 |---|---|---|
 | **Tauri** | A small native window around the system WebView, written in Rust | Starting, supervising and shipping a backend in another language |
 | **Electron** | Chromium and Node.js in every copy of the app | The same, plus a large runtime footprint; non-Node backends are external |
-| **Docker / Compose** | Declarative multi-service setups, isolation, images | A daemon, a VM on Windows and macOS, no window, no end-user installer |
+| **Docker / Compose** | Declarative multi-service setups, isolation, images | A daemon, a VM on Windows and macOS, no window, no end-user installer – and a tool most users never install |
 | **Hand-written launcher** | Whatever the team builds | Ports, health checks, restarts, logs, process-tree cleanup, packaging – per app |
+| **A hosted website** | Nothing to install | A server to operate, data that leaves the user's device, no offline use |
 
-The recurring work – the *process plumbing* – is not specific to any one application, yet every team rewrites it.
+The recurring work – the *process plumbing* behind the window – is not specific to any one application, yet every
+team rewrites it, and end users are left with installation guides.
 
-### 1.2 Applications that agents can use and change
+### 1.2 Compiled programs are frozen; AI-era software is not
 
-A second change is under way. AI agents are increasingly expected to *use* applications on behalf of a person ("add
-this to my notes") and to *develop* them ("add a search field and check that it works"). Today they mostly do this by
-reading the screen and clicking, or by being given broad shell access. Both are unreliable or unsafe. Agents need a
-structured interface to an application's functions and runtime that is limited by permissions, can ask a human for
-approval and leaves an audit trail.
+Traditionally an application is built, packaged and frozen: changing it means getting its source, installing its
+toolchain, editing, recompiling and reinstalling. Desktop frameworks inherit this – an Electron or Tauri app is
+rebuilt and redistributed for every change.
 
-### 1.3 What OpenShell sets out to do
+AI changes the economics of change. A coding agent can add a feature, fix a bug or adapt an app to one person's
+workflow in minutes. What stops this from happening in everyday software is not the agent but the program around it:
+a compiled monolith gives the agent nothing to work with except a source tree and a build pipeline, and gives the
+user nothing to watch except a reinstall. Software that should evolve with its user needs a different shape – parts
+that stay editable while the app is installed and running, and a runtime that turns every edit into a working app
+again on its own.
 
-> **Build the shell once. Build applications on top of it. Let agents use and evolve them.**
+### 1.3 Agents need a safe way in
 
-- Run any web frontend and any backend as one native application, without desktop or process-management code.
-- Describe the application declaratively, in one readable, versioned and validated file.
-- Package it for Windows, macOS, Linux and Android hosts without compiling per-app native code.
-- Make every application *agent-native* – optionally, under the control of its author and its user.
-- Stay technology-agnostic: no assumptions about frontend frameworks, backend languages or AI vendors.
+AI agents are also expected to *use* applications on a person's behalf ("add this to my notes") and to *develop*
+them ("add a search field and check that it works"). Today they mostly do this by reading the screen and clicking,
+or by being given broad shell access. The first is unreliable, the second unsafe. Agents need a structured interface
+to an application's functions and runtime that is limited by permissions, can ask a human for approval and leaves an
+audit trail.
+
+### 1.4 Development is moving to every device
+
+Phones are the computers most people carry, and they are powerful enough to run a backend, a database and a web
+frontend. Yet building and running full-stack software on them has been impractical: no toolchains in the normal app
+model, background limits, no way to package what was built. If an AI agent can write the code, the phone should be
+able to run it, change it and share it – and the result should run on a laptop or server too, without porting.
+
+### 1.5 What OpenShell sets out to do
+
+> **Build the shell once. Build applications on top of it. Let people and their agents use and evolve them.**
+
+- **Easy for users**: install and open a full-stack app like any other app – no runtimes to install, no terminal, no
+  ports; data stays in the user's own profile.
+- **Changeable without recompiling**: apps stay normal project folders; in development mode, edits by a person or an
+  AI harness reach the running app through reloads, restarts and automatic rebuilds of individual services. The
+  shell is never rebuilt, and re-packaging needs no compiler.
+- **Agent-native, under control**: optional MCP and HTTP interfaces with permission scopes, approvals and an audit log.
+- **Cross-platform from one project**: Windows, macOS, Linux, servers and Android through one core and platform
+  adapters; portable bundles that run unchanged on every host.
+- **Mobile development with AI**: create, run, change and bundle apps directly on a phone.
+- **Technology-agnostic**: no assumptions about frontend frameworks, backend languages or AI vendors.
 
 ## 2. Design principles
 
 | Principle | Consequence |
 |---|---|
 | **The shell is not the app** | Frontend and backend stay normal, independent projects that also run without OpenShell. The shell is never recompiled for an application; shell improvements reach every app by re-packaging. |
+| **Apps stay open to change** | An app is always a project folder plus `openshell.json`, also inside an installer or bundle. In development mode interpreted parts change live and compiled services are rebuilt by the runtime – the fast, local loop AI harnesses need. |
 | **Declarative, readable configuration** | One `openshell.json` (or TOML) is the only source of truth. Detection happens once, in `openshell init`, and produces a file the developer reviews. Unknown fields are errors. |
 | **Native processes, not containers** | No daemon, no VM, no images. Services are ordinary processes with the user's rights; a start takes well under a second. |
 | **Supervision as reconciliation** | Each service has a supervisor that drives it towards a *desired state*. Start, stop and restart are changes of that state, so races resolve naturally. |
@@ -151,6 +195,29 @@ Hosts exist for the desktop (Tauri), the terminal (headless CLI) and Android (Ko
    too many crashes per minute.
 6. The CLI follows logs and approval requests through the control API. Ctrl+C or `openshell stop` sends
    `POST /v1/shutdown`; services stop in reverse dependency order and the window closes.
+
+### 3.4 How an app evolves with an AI harness
+
+The separation between a prebuilt shell and an editable app is what lets an application change after it was
+written – by its author, by a user, or by an AI harness acting for either of them:
+
+1. **Open the app for development.** `openshell dev` runs the project with file watching, hot reload and broad agent
+   permissions; `openshell init` makes an existing web project ready in one step and writes `AGENTS.md` and
+   `CLAUDE.md`, so a coding agent finds the rules on its own.
+2. **Connect the harness.** `claude mcp add my-app -- openshell mcp --project .` (or the equivalent for Codex,
+   Cursor, Copilot or any MCP client) gives the agent the developer profile: status, logs, services, project files,
+   UI automation and the app's own functions – each behind a permission scope, with approvals and an audit log.
+3. **Change and verify.** The agent edits files with its own tools or `fs_write`. Services with `watch` restart,
+   compiled services rebuild, the window reloads. The agent checks `runtime_status` and `logs_read`, then verifies
+   the feature like a person would with `ui_snapshot`, `ui_click` and `ui_fill`.
+4. **Hand it on.** `openshell package` or `openshell package --target bundle` produces a new installer or `.osapp`
+   bundle – without compiling the shell or any desktop code. Installed apps and bundles keep their user data across
+   updates.
+
+Nothing in this loop requires the shell to be rebuilt, and nothing requires the person who asked for the change to
+know how the app is built. Installed apps run in production mode – without file watching and with narrower agent
+permissions (`read`, `ui`, `actions`) – so the app a user relies on does not change under them; changes happen in a
+development copy and arrive as a new version.
 
 ## 4. The application model: `openshell.json`
 
@@ -447,6 +514,35 @@ were verified headless on an Android 16 emulator (static frontend, database migr
   service (`specialUse`) with a notification and wake lock, lifecycle and network events, target SDK 36 and a
   16 KB-page-aligned native library. It builds as APK and AAB in CI; it has **not yet been verified on a real device**
   and is not in the Play Store.
+
+### 6.4 Building on the phone with AI
+
+Together, Termux support, the agent layer and portable bundles make the phone a place to *build* software, not only
+to run it:
+
+```bash
+openshell create notes --with frontend,backend,database   # on the phone, in Termux
+cd notes && openshell dev                                # dev server, file watching, agents – as on a desktop
+openshell mcp --project .                                # developer profile for a coding agent running on the phone
+openshell package --target bundle                        # notes-0.1.0.osapp
+```
+
+- A coding agent that runs in Termux connects to `openshell mcp` exactly as on a desktop and develops the app with
+  the same 32 tools; the phone's browser shows the result.
+- The app's functions are reachable from other devices through the remote gateway (app profile only, per-device
+  tokens, TLS), so a laptop assistant can *use* what was built on the phone.
+- The resulting `.osapp` bundle runs unchanged on a laptop, a server, another phone in Termux or the Android app.
+  Platform adapters report what each host can do (`app_info`), and `services[].platforms` keeps toolchain-only
+  services on the hosts that have toolchains.
+- Planned: a device mesh with discovery, remote control of another device's apps and `openshell deploy --device
+  phone`, so an agent can develop on one device and deploy to another.
+
+### 6.5 Cross-platform from one project
+
+One `openshell.json` describes the app for every host; the platform adapters decide how to start each part, and
+capabilities tell the app and its agents what is available. The same project produces Windows, macOS and Linux
+installers (one release workflow builds them all from a tag) and an `.osapp` bundle for servers, Termux and the
+Android app. Bundled runtimes and `openshell.lock` make each build ship the same, verified interpreter.
 
 ## 7. The desktop shell
 
@@ -836,10 +932,16 @@ individual services, an extension system and a shared runtime cache. See the [ro
 
 ## 18. Conclusion
 
-OpenShell treats the work behind a desktop window – starting, supervising, observing, limiting and shipping the
-processes an application is made of – as infrastructure that should be built once rather than by every team. A single
-readable configuration replaces launcher scripts, a generic Tauri shell replaces per-app native code, and a
-platform-neutral core carries the same application from a developer's laptop to an installer, a server or a phone.
+OpenShell treats the work behind a window – starting, supervising, observing, limiting and shipping the processes
+an application is made of – as infrastructure that should be built once rather than by every team. A single readable
+configuration replaces launcher scripts, a generic Tauri shell replaces per-app native code, and a platform-neutral
+core carries the same application from a laptop to an installer, a server or a phone.
+
+The result is that a full-stack application becomes something an ordinary user can install and open without any
+technical knowledge, while it stays something a person or their own AI harness can keep changing – without
+recompiling a program. In a time when software is increasingly adapted by AI instead of shipped once and frozen,
+that flexibility matters more than any single feature: apps that evolve with their users, built and changed wherever
+those users are, including on the phone in their pocket.
 
 On top of that runtime, OpenShell gives AI agents a structured, permissioned and audited way to use applications
 through their own functions and to develop them through their runtime, files and interface. Because the agent layer is

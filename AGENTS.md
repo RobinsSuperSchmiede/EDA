@@ -43,6 +43,7 @@ cargo run -p openshell-cli -- --help
 cargo run -p openshell-cli -- schema > schema/openshell.schema.json   # after config changes
 python scripts/gen-llms-full.py                        # after docs changes (regenerates llms-full.txt)
 python scripts/build-website.py                        # after docs or website changes (renders website/docs, syncs header/footer)
+python scripts/build-whitepaper-pdf.py                 # after changing docs/whitepaper.md (needs Chrome, Edge or Chromium)
 ```
 
 Manual end-to-end check (Windows/macOS/Linux):

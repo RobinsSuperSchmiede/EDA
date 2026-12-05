@@ -14,6 +14,7 @@ and footer in sync.
 | `agents.html` | For **AI agents**: profiles, client setup, tools by scope, capabilities, control |
 | `download.html` | Download OpenShell itself (detects the visitor's system), install scripts, build from source |
 | `docs/` | **Generated** from `docs/*.md`, `ROADMAP.md`, `CHANGELOG.md` … – do not edit by hand |
+| `openshell-whitepaper.pdf` | **Generated** PDF of the white paper (`docs/whitepaper.md`) – see below |
 | `dev.html` | **Development view**: the landing page in a frame plus a customize bar |
 | `assets/site.css`, `assets/site.js` | Styles and behaviour of the landing page and the sub-page heroes (ASCII field, header) |
 | `assets/pages.css`, `assets/pages.js` | Navigation, sub pages, download cards, docs layout, search, copy buttons, tab sets |
@@ -37,6 +38,10 @@ Run it after changing `docs/`, `ROADMAP.md`, `CHANGELOG.md`, `SECURITY.md`, `CON
 add a document to the site, add a row to `DOCS` in the script. Links between documents are rewritten to the site's
 pages; links to other repository files point to GitHub. The sub pages use `data-calm="on"` so the ASCII field stays
 quiet behind their headlines.
+
+After changing `docs/whitepaper.md`, also run `python scripts/build-whitepaper-pdf.py`: it prints
+`docs/whitepaper.html` with the print stylesheet through a headless Chrome, Edge or Chromium (`OPENSHELL_PDF_BROWSER`
+selects one) into `openshell-whitepaper.pdf`.
 
 ## Design settings
 

@@ -1,7 +1,7 @@
 # OpenShell documentation
 
-**Start here for the big picture:** the [OpenShell white paper](whitepaper.md) explains what OpenShell is, the
-problem it solves, its architecture and everything it can do, in one document.
+**Start here for the big picture:** the [OpenShell white paper](whitepaper.md) ([PDF](../website/openshell-whitepaper.pdf)) explains
+what OpenShell is, the problem it solves, its architecture and everything it can do, in one document.
 
 ## Learn
 

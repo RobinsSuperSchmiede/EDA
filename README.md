@@ -30,8 +30,9 @@ permission-checked interface – without clicking through the UI.
 
 > **Build the shell once. Build applications on top of it. Let agents use and evolve them.**
 
-📄 **[Read the OpenShell white paper](docs/whitepaper.md)** – the problem, the architecture and everything OpenShell
-can do, in one document (also part of the website's docs).
+📄 **[Read the OpenShell white paper](docs/whitepaper.md)** ([PDF](website/openshell-whitepaper.pdf)) – why full-stack
+apps should be easy to run for anyone and stay changeable by people and their own AI harnesses without recompiling,
+and how OpenShell does it on desktops, servers and phones.
 
 ## Contents
 
@@ -272,7 +273,7 @@ ui_snapshot`, …) and the packaging steps on its own. See [docs/ai/README.md](d
 
 | | |
 |---|---|
-| [**White paper**](docs/whitepaper.md) | What OpenShell is, the problem it solves, its architecture and all features in one document |
+| [**White paper**](docs/whitepaper.md) · [PDF](website/openshell-whitepaper.pdf) | What OpenShell is, the problem it solves, its architecture and all features in one document |
 | [Getting started](docs/getting-started.md) | Install, first app, existing projects |
 | [Tutorial](docs/tutorial.md) | Build a complete app step by step |
 | [Building blocks](docs/building-blocks.md) | Frontend, backend, database, functions – use only what you need |

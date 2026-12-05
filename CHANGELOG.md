@@ -8,7 +8,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - **White paper** (`docs/whitepaper.md`, on the website under *Docs → White paper*): what OpenShell is, the problem it
   solves, its architecture and every feature as of 0.3.0, with the security model, performance numbers and status.
-  Linked from the README, the docs index, `llms.txt` and the website; docs pages print cleanly (save as PDF).
+  Also as an A4 PDF (`website/openshell-whitepaper.pdf`, built by `scripts/build-whitepaper-pdf.py` with a headless
+  Chrome or Edge). Linked from the README, the docs index, `llms.txt` and the website; docs pages print cleanly.
 
 ### Changed
 - Website updated for 0.3.0: a "New in 0.3" section on the landing page (resource limits, `openshell.lock`,

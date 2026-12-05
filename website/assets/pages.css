@@ -1139,10 +1139,23 @@
   overflow-wrap: anywhere;
 }
 
+/* white paper: download link under the breadcrumbs */
+.doc-pdf {
+  margin: 0 0 8px;
+}
+
 /* ------------------------------------------------------------------ print (docs pages, e.g. the white paper as PDF) */
+@page {
+  size: A4;
+  margin: 16mm 15mm 18mm;
+}
 @media print {
+  .doc-pdf {
+    display: none !important;
+  }
   :root,
   html[data-theme] {
+    color-scheme: light !important;
     --bg: #ffffff;
     --deep: #f4f5f4;
     --card: #ffffff;
@@ -1201,7 +1214,8 @@
   .codeblock pre {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    font-size: 8.5pt;
+    font-size: 7pt; /* 116 monospace columns fit on A4 */
+    line-height: 1.45;
   }
   .table-wrap {
     overflow: visible !important;

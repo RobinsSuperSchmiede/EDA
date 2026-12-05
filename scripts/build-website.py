@@ -533,6 +533,10 @@ def docs_sidebar(current: str) -> str:
     return "".join(parts)
 
 
+# the white paper is also offered as a PDF (scripts/build-whitepaper-pdf.py writes website/openshell-whitepaper.pdf)
+PDF_LINK = '<p class="doc-pdf"><a class="btn btn--sm" href="../openshell-whitepaper.pdf" download>Download as PDF</a></p>'
+
+
 def build_doc_page(group: str, slug: str, source: str, label: str, desc: str) -> tuple[str, list[dict]]:
     ctx, body = render_markdown(source)
     title = ctx.title or label
@@ -546,7 +550,7 @@ def build_doc_page(group: str, slug: str, source: str, label: str, desc: str) ->
       {docs_sidebar(slug)}
       <article class="prose" data-source="{source}">
         <div class="crumbs"><a href="index.html">Docs</a><span>/</span><span>{html.escape(group)}</span></div>
-        {body}
+        {PDF_LINK if slug == "whitepaper" else ""}{body}
         <div class="edit"><a href="{BLOB}/{source}" rel="noopener">View this page on GitHub</a></div>
       </article>
       {toc_html}
