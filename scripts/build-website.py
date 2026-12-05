@@ -214,6 +214,21 @@ FENCE_RE = re.compile(r"^(\s*)(`{3,}|~{3,})\s*([\w+.-]*)")
 HEAD_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 HR_RE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")
 TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
+FIGURE_RE = re.compile(r"^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$")
+
+
+def render_figure(alt: str, src: str, ctx: Ctx) -> str:
+    """An image on its own line becomes a figure with the alt text as caption. SVG files are inlined, so they use the
+    page's fonts and print sharply; other images are loaded from GitHub."""
+    path = (ROOT / Path(ctx.source).parent / src).resolve()
+    caption = f"<figcaption>{inline(alt, ctx)}</figcaption>" if alt else ""
+    if path.suffix == ".svg" and path.is_file():
+        svg = path.read_text(encoding="utf-8")
+        svg = re.sub(r"<\?xml[^>]*\?>\s*", "", svg)
+        svg = re.sub(r"<!--.*?-->\s*", "", svg, flags=re.S).strip()
+        return f'<figure class="figure">{svg}{caption}</figure>'
+    url = resolve_href(src, ctx).replace("/blob/", "/raw/")
+    return f'<figure class="figure"><img src="{html.escape(url)}" alt="{html.escape(alt)}" />{caption}</figure>'
 
 
 def indent_of(line: str) -> int:
@@ -366,6 +381,13 @@ def render_blocks(lines: list[str], ctx: Ctx) -> list[str]:
             out.append("".join(parts))
             continue
 
+        m = FIGURE_RE.match(line)
+        if m:
+            out.append(render_figure(m.group(1), m.group(2), ctx))
+            add_text(f"<p>{html.escape(m.group(1))}</p>")
+            i += 1
+            continue
+
         para = [line.rstrip("\n")]
         i += 1
         while i < n and lines[i].strip() and not starts_block(lines[i]) and not (lines[i].lstrip().startswith("|") and i + 1 < n and TABLE_SEP_RE.match(lines[i + 1])):
@@ -504,7 +526,7 @@ def sync_chrome(text: str, root: str) -> str:
 
 
 # ---------------------------------------------------------------------------------------------- docs pages
-def head(title: str, description: str, root: str) -> str:
+def head(title: str, description: str, root: str, extra: str = "") -> str:
     return f"""<!doctype html>
 <html lang="en" data-theme="green" data-surface="tinted" data-header="fade" data-field="off" data-motion="on">
   <head>
@@ -516,7 +538,7 @@ def head(title: str, description: str, root: str) -> str:
     <link rel="icon" href="{root}assets/logo.png" />
     {FONTS}
     <link rel="stylesheet" href="{root}assets/site.css" />
-    <link rel="stylesheet" href="{root}assets/pages.css" />
+    <link rel="stylesheet" href="{root}assets/pages.css" />{extra}
   </head>"""
 
 
@@ -535,6 +557,11 @@ def docs_sidebar(current: str) -> str:
 
 # the white paper is also offered as a PDF (scripts/build-whitepaper-pdf.py writes website/openshell-whitepaper.pdf)
 PDF_LINK = '<p class="doc-pdf"><a class="btn btn--sm" href="../openshell-whitepaper.pdf" download>Download as PDF</a></p>'
+# the white paper is set like printed paper: a light page in Source Serif 4, figures from docs/assets/whitepaper/
+PAPER_FONT = (
+    "\n    "
+    '<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet" />'
+)
 
 
 def build_doc_page(group: str, slug: str, source: str, label: str, desc: str) -> tuple[str, list[dict]]:
@@ -542,13 +569,14 @@ def build_doc_page(group: str, slug: str, source: str, label: str, desc: str) ->
     title = ctx.title or label
     toc = "".join(f'<a class="l{lvl}" href="#{sid}">{html.escape(t)}</a>' for lvl, t, sid in ctx.toc)
     toc_html = f'<aside class="docs-toc"><h4>On this page</h4>{toc}</aside>' if ctx.toc else '<aside class="docs-toc"></aside>'
-    page = f"""{head(f"{title} – OpenShell docs", desc, "../")}
+    paper = slug == "whitepaper"
+    page = f"""{head(f"{title} – OpenShell docs", desc, "../", PAPER_FONT if paper else "")}
   <body data-page="docs" class="page docs-page">
     {{HEADER}}
 
     <main class="docs">
       {docs_sidebar(slug)}
-      <article class="prose" data-source="{source}">
+      <article class="prose{" paper" if paper else ""}" data-source="{source}">
         <div class="crumbs"><a href="index.html">Docs</a><span>/</span><span>{html.escape(group)}</span></div>
         {PDF_LINK if slug == "whitepaper" else ""}{body}
         <div class="edit"><a href="{BLOB}/{source}" rel="noopener">View this page on GitHub</a></div>

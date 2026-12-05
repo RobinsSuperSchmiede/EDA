@@ -4,7 +4,7 @@
 
 # OpenShell
 
-**Jede Web-App als native Desktop-App – verwaltet von einer Runtime, die Menschen *und* KI-Agenten bedienen können.**
+**Full-Stack-Apps, die jeder benutzen kann – und die du mit deiner eigenen KI-Harness weiterentwickelst, ohne etwas neu zu kompilieren.**
 
 [English](README.md) · [White Paper (englisch)](docs/whitepaper.md) · [als PDF](website/openshell-whitepaper.pdf) · [Dokumentation (englisch)](docs/README.md) · [Konzept (deutsch)](docs/concept/README.md)
 
@@ -17,6 +17,12 @@ Tauri 2**. Du bringst ein normales Web-Frontend und ein beliebiges Backend mit �
 .NET – und beschreibst beides in einer `openshell.json`. OpenShell macht daraus eine native Desktop-App: Es startet und
 überwacht deine Services, zeigt das Frontend im Fenster, lädt bei Codeänderungen neu und baut Installer. Eigenen
 Desktop- oder Prozessverwaltungs-Code schreibst du nicht.
+
+Für Nutzer heißt das: Eine Full-Stack-App wird installiert und geöffnet wie jede andere App – ohne Terminal, ohne
+Ports, ohne Vorkenntnisse. Für alle, die sie verändern wollen: Die App bleibt ein Projektordner. Du oder deine eigene
+KI-Harness (Claude Code, Codex, Cursor …) ändert sie, die laufende App übernimmt die Änderung, und die Shell wird nie
+neu kompiliert. Derselbe Kern läuft auf Windows, macOS, Linux, Servern und Android – in Termux wird das Handy zur
+vollständigen Entwicklungsumgebung mit KI.
 
 Das Besondere: Jede OpenShell-App ist **agent-native**. KI-Agenten (Claude, OpenAI, lokale Modelle über Ollama /
 LM Studio, jeder MCP-Client) können die App über ihre eigenen Funktionen *benutzen* und über eine kontrollierte,

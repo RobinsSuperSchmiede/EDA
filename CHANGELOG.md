@@ -10,8 +10,15 @@ All notable changes to this project are documented here. The format follows
   solves, its architecture and every feature as of 0.3.0, with the security model, performance numbers and status.
   Also as an A4 PDF (`website/openshell-whitepaper.pdf`, built by `scripts/build-whitepaper-pdf.py` with a headless
   Chrome or Edge). Linked from the README, the docs index, `llms.txt` and the website; docs pages print cleanly.
+  The white paper is set in Source Serif 4 on a light page and illustrated with SVG figures
+  (`docs/assets/whitepaper/`: architecture, change loop, service states, platforms, building on the phone, agent call
+  path, remote access, performance); the website build inlines SVG figures referenced as images in docs.
 
 ### Changed
+- Positioning: the README and the landing page now lead with what OpenShell is for – full-stack apps that anyone
+  can run, that people and their own AI harnesses keep changing without recompiling, on every device including
+  phones. New landing section "Apps that keep evolving"; the README's text diagram is replaced by the architecture
+  figure.
 - Website updated for 0.3.0: a "New in 0.3" section on the landing page (resource limits, `openshell.lock`,
   `up` / `down` / `ps` / `exec`, idle footprint), maturity tables that mark 0.3.0 features as released, and download
   cards for the Termux (Android ARM64) and Linux ARM64 command-line builds.

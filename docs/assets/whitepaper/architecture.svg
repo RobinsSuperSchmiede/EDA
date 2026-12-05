@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="wp-arch" viewBox="0 0 760 548" role="img" aria-labelledby="wp-arch-title wp-arch-desc">
+<title id="wp-arch-title">OpenShell architecture</title><desc id="wp-arch-desc">People and AI agents use one generic shell; the shell&#x27;s runtime manages the app&#x27;s parts as separate processes.</desc>
+<style>
+#wp-arch text { font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif; fill: #1d211f; }
+#wp-arch .t { font-size: 15px; font-weight: 600; }
+#wp-arch .tl { font-size: 17px; font-weight: 600; }
+#wp-arch .s { font-size: 12.5px; fill: #5d635f; }
+#wp-arch .m { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 11.5px; fill: #1d211f; }
+#wp-arch .ms { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 10.5px; fill: #5d635f; }
+#wp-arch .lab { font-size: 12px; fill: #5d635f; font-style: italic; }
+#wp-arch .w { fill: #ffffff; }
+#wp-arch .box { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-arch .opt { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+#wp-arch .core { fill: #e4efe7; stroke: #1f6b45; stroke-width: 1.4; }
+#wp-arch .soft { fill: #f2f7f3; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-arch .agent { fill: #e6eef6; stroke: #2c5d8a; stroke-width: 1.3; }
+#wp-arch .bad { fill: #f8e9e7; stroke: #a3342f; stroke-width: 1.3; }
+#wp-arch .dark { fill: #1d211f; }
+#wp-arch .ar { fill: none; stroke: #5d635f; stroke-width: 1.4; }
+#wp-arch .arg { fill: none; stroke: #1f6b45; stroke-width: 1.6; }
+#wp-arch .arb { fill: none; stroke: #2c5d8a; stroke-width: 1.6; }
+#wp-arch .arr { fill: none; stroke: #a3342f; stroke-width: 1.4; stroke-dasharray: 4 3; }
+#wp-arch .dot { fill: none; stroke: #5d635f; stroke-width: 1.2; stroke-dasharray: 2 3; }
+</style>
+<defs><marker id="wp-arch-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d635f"/></marker><marker id="wp-arch-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6b45"/></marker><marker id="wp-arch-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c5d8a"/></marker><marker id="wp-arch-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3342f"/></marker></defs>
+<rect class="box" x="60" y="16" width="260" height="56" rx="10"/>
+<text class="t" x="190.0" y="40" text-anchor="middle">People</text>
+<text class="s" x="190.0" y="59" text-anchor="middle">window, tray, installers, approvals</text>
+<rect class="agent" x="440" y="16" width="260" height="56" rx="10"/>
+<text class="t" x="570.0" y="40" text-anchor="middle">AI agents and harnesses</text>
+<text class="s" x="570.0" y="59" text-anchor="middle">MCP or HTTP/JSON, opt-in per app</text>
+<path class="ar" d="M190,72 L190,104" marker-end="url(#wp-arch-a)"/>
+<path class="arb" d="M570,72 L570,104" marker-end="url(#wp-arch-b)"/>
+<rect class="core" x="20" y="106" width="720" height="262" rx="14"/>
+<text class="tl" x="40" y="134">OpenShell – the shell, built once (Rust, Tauri 2)</text>
+<text class="s" x="40" y="154">never recompiled for an app; improvements reach every app by re-packaging</text>
+<rect class="w" x="40" y="168" width="220" height="40" rx="8"/>
+<text class="t" x="52" y="186">Desktop host</text>
+<text class="s" x="52" y="202">window · tray · dialogs</text>
+<rect class="w" x="270" y="168" width="220" height="40" rx="8"/>
+<text class="t" x="282" y="186">Headless CLI</text>
+<text class="s" x="282" y="202">terminal · servers</text>
+<rect class="w" x="500" y="168" width="220" height="40" rx="8"/>
+<text class="t" x="512" y="186">Android host</text>
+<text class="s" x="512" y="202">WebView · foreground service</text>
+<rect class="soft" x="40" y="222" width="330" height="104" rx="10"/>
+<text class="t" x="54" y="246">Runtime manager</text>
+<text class="s" x="54" y="265">plan · supervisors · health probes</text>
+<text class="s" x="54" y="282">restarts · logs · metrics · limits</text>
+<text class="s" x="54" y="299">static server · file watching · databases</text>
+<rect class="agent" x="390" y="222" width="330" height="104" rx="10"/>
+<text class="t" x="404" y="246">Agent interaction layer</text>
+<text class="s" x="404" y="265">MCP and HTTP tools · UI bridge</text>
+<text class="s" x="404" y="282">capabilities · OpenAPI import</text>
+<text class="s" x="404" y="299">permissions · approvals · audit log</text>
+<rect class="w" x="40" y="334" width="680" height="24" rx="6"/>
+<text class="s" x="380" y="350" text-anchor="middle">Control API on 127.0.0.1 with tokens  ·  optional remote gateway for other devices</text>
+<path class="arg" d="M205,368 L205,396" marker-end="url(#wp-arch-g)"/>
+<path class="arg" d="M88,404 L672,404"/>
+<text class="lab" x="380" y="396" text-anchor="middle">manages separate processes – never compiled into the shell</text>
+<path class="arg" d="M88,404 L88,428" marker-end="url(#wp-arch-g)"/>
+<rect class="box" x="20" y="430" width="136" height="78" rx="10"/>
+<text class="t" x="88.0" y="454" text-anchor="middle">Frontend</text>
+<text class="s" x="88.0" y="473" text-anchor="middle">React, Vue, Svelte,</text>
+<text class="s" x="88.0" y="490" text-anchor="middle">plain HTML</text>
+<path class="arg" d="M234,404 L234,428" marker-end="url(#wp-arch-g)"/>
+<rect class="box" x="166" y="430" width="136" height="78" rx="10"/>
+<text class="t" x="234.0" y="454" text-anchor="middle">Backend</text>
+<text class="s" x="234.0" y="473" text-anchor="middle">Python, Node.js, Java,</text>
+<text class="s" x="234.0" y="490" text-anchor="middle">C++, Go, Rust, .NET</text>
+<path class="arg" d="M380,404 L380,428" marker-end="url(#wp-arch-g)"/>
+<rect class="opt" x="312" y="430" width="136" height="78" rx="10"/>
+<text class="t" x="380.0" y="454" text-anchor="middle">Database</text>
+<text class="s" x="380.0" y="473" text-anchor="middle">built-in SQLite,</text>
+<text class="s" x="380.0" y="490" text-anchor="middle">migrations</text>
+<path class="arg" d="M526,404 L526,428" marker-end="url(#wp-arch-g)"/>
+<rect class="opt" x="458" y="430" width="136" height="78" rx="10"/>
+<text class="t" x="526.0" y="454" text-anchor="middle">Functions</text>
+<text class="s" x="526.0" y="473" text-anchor="middle">scripts for agents,</text>
+<text class="s" x="526.0" y="490" text-anchor="middle">JSON in, JSON out</text>
+<path class="arg" d="M672,404 L672,428" marker-end="url(#wp-arch-g)"/>
+<rect class="opt" x="604" y="430" width="136" height="78" rx="10"/>
+<text class="t" x="672.0" y="454" text-anchor="middle">Workers, AI</text>
+<text class="s" x="672.0" y="473" text-anchor="middle">any process, Ollama,</text>
+<text class="s" x="672.0" y="490" text-anchor="middle">LM Studio</text>
+<rect class="opt" x="20" y="522" width="26" height="14" rx="3"/>
+<text class="s" x="54" y="533">optional building block – every part is optional; use any combination</text>
+</svg>

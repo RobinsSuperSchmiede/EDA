@@ -4,7 +4,7 @@
 
 # OpenShell
 
-**Turn any web app into a native desktop app – managed by a runtime that people *and* AI agents can operate.**
+**Full-stack apps anyone can run – and that you and your own AI harness keep changing, without recompiling anything.**
 
 [![CI](https://github.com/RobinsSuperSchmiede/EDA/actions/workflows/ci.yml/badge.svg)](https://github.com/RobinsSuperSchmiede/EDA/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -19,18 +19,26 @@
 
 ---
 
-OpenShell is an open-source desktop shell built on **Rust and Tauri 2**. You bring a normal web frontend and any
-backend – Python, Node.js, Java, C++, Go, Rust, .NET – and describe them in one `openshell.json`. OpenShell runs
-everything as a native desktop app: it starts and supervises your services, shows the frontend in a native window,
-reloads on code changes, and builds installers. You never write desktop or process-management code.
+OpenShell – the "EDA shell" (*Evolving Desktop App*) – is an open-source app runtime built on **Rust and Tauri 2**.
+An app is a normal web frontend plus any backend – Python, Node.js, Java, C++, Go, Rust, .NET – and a database,
+described in one `openshell.json`. OpenShell runs everything as one native app on **Windows, macOS, Linux, servers and
+Android**: it starts and supervises the services, shows the frontend in a native window, keeps data per user and
+builds installers and portable bundles.
 
-What makes it different: every OpenShell app is **agent-native**. AI agents (Claude, OpenAI, local models via Ollama /
-LM Studio, any MCP client) can *use* the app through its own functions and *develop* it through a controlled,
-permission-checked interface – without clicking through the UI.
+- **Easy for users.** A full-stack app installs and opens like any other app – no terminal, no ports, no runtimes to
+  install (Python, Node.js or a JRE can ship inside the app).
+- **Changeable without recompiling.** An app stays a project folder. Change it yourself or with your own AI harness
+  (Claude Code, Codex, Cursor, any MCP client): services restart, compiled parts rebuild, the window reloads. The shell
+  is never rebuilt, and packaging a new version needs no compiler. In a time when software is adapted by AI instead
+  of shipped once and frozen, that flexibility is the point.
+- **Agent-native, under control.** Agents *use* the app through its own functions and *develop* it through a
+  permission-checked interface with approvals and an audit log – opt-in per app.
+- **Every device.** One platform-neutral core. In Termux a phone creates, runs, changes (with a coding agent) and
+  bundles apps; the bundle runs unchanged on laptops, servers and the Android app.
 
-> **Build the shell once. Build applications on top of it. Let agents use and evolve them.**
+> **Build the shell once. Build applications on top of it. Let people and their agents use and evolve them.**
 
-📄 **[Read the OpenShell white paper](docs/whitepaper.md)** ([PDF](website/openshell-whitepaper.pdf)) – why full-stack
+**[Read the OpenShell white paper](docs/whitepaper.md)** ([PDF](website/openshell-whitepaper.pdf)) – why full-stack
 apps should be easy to run for anyone and stay changeable by people and their own AI harnesses without recompiling,
 and how OpenShell does it on desktops, servers and phones.
 
@@ -94,26 +102,7 @@ claude mcp add my-app -- openshell mcp --app --start --project .
 
 ## How it works
 
-```
-             people                                    AI agents (Claude, OpenAI, Ollama, LM Studio, any MCP client)
-                │                                                    │
-        ┌───────▼────────────────────────────────────────────────────▼────────┐
-        │  OpenShell desktop shell (Tauri 2)                                    │
-        │  native window + WebView · tray · notifications · approval dialogs   │
-        │  ┌───────────────────────────┐   ┌─────────────────────────────────┐ │
-        │  │ Runtime Manager           │   │ Agent Interaction Layer          │ │
-        │  │ start · health · restart  │   │ MCP + HTTP tools · UI bridge     │ │
-        │  │ build · logs · metrics    │   │ capabilities · OpenAPI import    │ │
-        │  │ ports · file watching     │   │ permissions · approvals · audit  │ │
-        │  └─────────────┬─────────────┘   └─────────────────────────────────┘ │
-        └────────────────┼─────────────────────────────────────────────────────┘
-                         │ manages separate processes – never compiled into the shell
-     ┌────────────┬──────┴──────┬────────────┬──────────────┐
-     ▼            ▼             ▼            ▼              ▼
-  frontend     backend       database     worker      local AI server
- React/Vue/  Python/Node/   SQLite/PG/    any         Ollama, LM Studio
- Svelte/HTML Java/C++/Go…   external…
-```
+![OpenShell architecture: people and AI agents use one generic shell; its runtime manages the app's frontend, backend, database, functions and workers as separate processes](docs/assets/whitepaper/architecture.svg)
 
 - **The shell is not your app.** It is the runtime and management layer around it. Your frontend and backend stay
   normal, independent projects – change them (by hand or by an agent) and the running app picks it up. The shell is

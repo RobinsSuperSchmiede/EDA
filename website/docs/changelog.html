@@ -46,9 +46,15 @@
 <ul><li><strong>White paper</strong> (<code>docs/whitepaper.md</code>, on the website under <em>Docs → White paper</em>): what OpenShell is, the problem it
 solves, its architecture and every feature as of 0.3.0, with the security model, performance numbers and status.
 Also as an A4 PDF (<code>website/openshell-whitepaper.pdf</code>, built by <code>scripts/build-whitepaper-pdf.py</code> with a headless
-Chrome or Edge). Linked from the README, the docs index, <code>llms.txt</code> and the website; docs pages print cleanly.</li></ul>
+Chrome or Edge). Linked from the README, the docs index, <code>llms.txt</code> and the website; docs pages print cleanly.
+The white paper is set in Source Serif 4 on a light page and illustrated with SVG figures
+(<code>docs/assets/whitepaper/</code>: architecture, change loop, service states, platforms, building on the phone, agent call
+path, remote access, performance); the website build inlines SVG figures referenced as images in docs.</li></ul>
 <h3 id="changed">Changed<a class="anchor" href="#changed" aria-label="Link to this section">#</a></h3>
-<ul><li>Website updated for 0.3.0: a "New in 0.3" section on the landing page (resource limits, <code>openshell.lock</code>,
+<ul><li>Positioning: the README and the landing page now lead with what OpenShell is for – full-stack apps that anyone
+can run, that people and their own AI harnesses keep changing without recompiling, on every device including
+phones. New landing section "Apps that keep evolving"; the README's text diagram is replaced by the architecture
+figure.</li><li>Website updated for 0.3.0: a "New in 0.3" section on the landing page (resource limits, <code>openshell.lock</code>,
 <code>up</code> / <code>down</code> / <code>ps</code> / <code>exec</code>, idle footprint), maturity tables that mark 0.3.0 features as released, and download
 cards for the Termux (Android ARM64) and Linux ARM64 command-line builds.</li></ul>
 <h2 id="030---2026-12-05"><a href="https://github.com/RobinsSuperSchmiede/EDA/compare/v0.2.1...v0.3.0" rel="noopener">0.3.0</a> - 2026-12-05<a class="anchor" href="#030---2026-12-05" aria-label="Link to this section">#</a></h2>

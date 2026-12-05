@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="wp-phone" viewBox="0 0 760 300" role="img" aria-labelledby="wp-phone-title wp-phone-desc">
+<title id="wp-phone-title">Building on the phone</title><desc id="wp-phone-desc">In Termux an app is created, run, developed by a coding agent and bundled; the bundle runs unchanged on every other host.</desc>
+<style>
+#wp-phone text { font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif; fill: #1d211f; }
+#wp-phone .t { font-size: 15px; font-weight: 600; }
+#wp-phone .tl { font-size: 17px; font-weight: 600; }
+#wp-phone .s { font-size: 12.5px; fill: #5d635f; }
+#wp-phone .m { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 11.5px; fill: #1d211f; }
+#wp-phone .ms { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 10.5px; fill: #5d635f; }
+#wp-phone .lab { font-size: 12px; fill: #5d635f; font-style: italic; }
+#wp-phone .w { fill: #ffffff; }
+#wp-phone .box { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-phone .opt { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+#wp-phone .core { fill: #e4efe7; stroke: #1f6b45; stroke-width: 1.4; }
+#wp-phone .soft { fill: #f2f7f3; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-phone .agent { fill: #e6eef6; stroke: #2c5d8a; stroke-width: 1.3; }
+#wp-phone .bad { fill: #f8e9e7; stroke: #a3342f; stroke-width: 1.3; }
+#wp-phone .dark { fill: #1d211f; }
+#wp-phone .ar { fill: none; stroke: #5d635f; stroke-width: 1.4; }
+#wp-phone .arg { fill: none; stroke: #1f6b45; stroke-width: 1.6; }
+#wp-phone .arb { fill: none; stroke: #2c5d8a; stroke-width: 1.6; }
+#wp-phone .arr { fill: none; stroke: #a3342f; stroke-width: 1.4; stroke-dasharray: 4 3; }
+#wp-phone .dot { fill: none; stroke: #5d635f; stroke-width: 1.2; stroke-dasharray: 2 3; }
+</style>
+<defs><marker id="wp-phone-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d635f"/></marker><marker id="wp-phone-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6b45"/></marker><marker id="wp-phone-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c5d8a"/></marker><marker id="wp-phone-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3342f"/></marker></defs>
+<rect class="core" x="20" y="12" width="270" height="276" rx="26"/>
+<rect class="dark" x="125" y="22" width="60" height="6" rx="3"/>
+<text class="tl" x="155" y="52" text-anchor="middle">Phone · Termux</text>
+<rect class="w" x="36" y="70" width="238" height="44" rx="8"/>
+<text class="m" x="48" y="89">openshell create notes</text>
+<text class="s" x="48" y="105">frontend, backend, database</text>
+<rect class="w" x="36" y="122" width="238" height="44" rx="8"/>
+<text class="m" x="48" y="141">openshell dev</text>
+<text class="s" x="48" y="157">dev server, watching, browser</text>
+<rect class="w" x="36" y="174" width="238" height="44" rx="8"/>
+<text class="m" x="48" y="193">coding agent</text>
+<text class="s" x="48" y="209">openshell mcp, 32 tools</text>
+<rect class="w" x="36" y="226" width="238" height="44" rx="8"/>
+<text class="m" x="48" y="245">openshell package</text>
+<text class="s" x="48" y="261">--target bundle</text>
+<path class="arg" d="M292,150 L336,150" marker-end="url(#wp-phone-g)"/>
+<rect class="box" x="338" y="122" width="128" height="56" rx="28"/>
+<text class="m" x="402" y="146" text-anchor="middle">notes.osapp</text>
+<text class="s" x="402" y="164" text-anchor="middle">portable bundle</text>
+<path class="ar" d="M468,150 C490,150 490,60 512,60" marker-end="url(#wp-phone-a)"/>
+<rect class="box" x="514" y="30" width="226" height="60" rx="10"/>
+<text class="t" x="528" y="54">Laptop or desktop</text>
+<text class="s" x="528" y="73">openshell install</text>
+<path class="ar" d="M468,150 C490,150 490,150 512,150" marker-end="url(#wp-phone-a)"/>
+<rect class="box" x="514" y="120" width="226" height="60" rx="10"/>
+<text class="t" x="528" y="144">Server</text>
+<text class="s" x="528" y="163">headless, remote gateway</text>
+<path class="ar" d="M468,150 C490,150 490,240 512,240" marker-end="url(#wp-phone-a)"/>
+<rect class="opt" x="514" y="210" width="226" height="60" rx="10"/>
+<text class="t" x="528" y="234">Android app</text>
+<text class="s" x="528" y="253">open or share the bundle</text>
+<text class="s" x="740" y="296" text-anchor="end">dashed: not yet verified on a device</text>
+</svg>

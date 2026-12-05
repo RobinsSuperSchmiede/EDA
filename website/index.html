@@ -4,14 +4,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>OpenShell – the app runtime that turns a web app and its backend into one desktop app</title>
+    <title>OpenShell – full-stack apps anyone can run, and change with AI without recompiling</title>
     <meta
       name="description"
-      content="OpenShell is an open-source app runtime built on Rust and Tauri 2. It starts, supervises and packages your web frontend, backend and database as one native desktop app. AI agent access is optional. Alpha, MIT licensed."
+      content="OpenShell (the EDA shell) runs a web frontend, its backend and database as one native app on desktops, servers and phones. Users need no technical knowledge; people and their own AI harnesses keep changing the app without recompiling anything. Open source, MIT, alpha."
     />
-    <meta property="og:title" content="OpenShell – the app runtime for web apps on the desktop" />
+    <meta property="og:title" content="OpenShell – full-stack apps anyone can run, and change with AI" />
     <meta property="og:type" content="website" />
-    <meta property="og:description" content="Ship your web frontend and its backend as one native desktop app. Open source, built on Tauri 2." />
+    <meta property="og:description" content="Full-stack apps that install like any other app and stay changeable by you and your AI harness – on desktops, servers and phones. Open source, built on Tauri 2." />
     <meta name="theme-color" content="#0f3624" />
     <link rel="icon" href="assets/logo.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -48,11 +48,12 @@
       <section class="hero" id="hero">
         <div class="wrap">
           <div class="copy-block">
-            <div class="eyebrow rise">OpenShell · the app runtime for desktop</div>
-            <h1 class="rise">Ship your web stack<br />as one desktop app</h1>
+            <div class="eyebrow rise">OpenShell · the EDA shell</div>
+            <h1 class="rise">Full-stack apps<br />anyone can run</h1>
             <p class="lead rise">
-              OpenShell starts, supervises and packages your frontend, backend and database as one native desktop app.
-              You write no desktop code. Letting AI agents use the app is optional.
+              OpenShell runs a web frontend, its backend and its database as one native app – on Windows, macOS, Linux,
+              servers and phones. Users install and open it without any technical knowledge. You, or your own AI
+              harness, keep changing it without recompiling anything.
             </p>
             <div class="actions rise">
               <a class="cta" href="download.html"><span>Download</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
@@ -98,9 +99,9 @@
             </div>
           </div>
           <div class="tiles mt-m">
-            <div class="tile reveal"><span class="pill">core</span><h3>1 · Run and package</h3><p>One config, supervised processes, a native window, hot reload, installers. This is the product. Everything else is optional.</p></div>
-            <div class="tile reveal"><span class="pill plan">optional</span><h3>2 · Building blocks</h3><p>A built-in SQLite database and script functions, for apps that do not need a backend. Use them or leave them.</p></div>
-            <div class="tile reveal"><span class="pill plan">optional</span><h3>3 · Agent access</h3><p>An MCP interface for AI assistants. Off until the app opts in, and nothing connects until you add the app to an assistant.</p></div>
+            <div class="tile reveal"><span class="pill">for users</span><h3>1 · Easy to run</h3><p>One config, supervised processes, a native window, installers and bundled runtimes. Users install and open an app like any other – no terminal, no ports, no Python to install.</p></div>
+            <div class="tile reveal"><span class="pill">with AI</span><h3>2 · Changeable without recompiling</h3><p>An app stays a project folder. Change it yourself or with Claude Code, Codex or Cursor; the running app reloads, restarts and rebuilds its parts. The shell is never rebuilt.</p></div>
+            <div class="tile reveal"><span class="pill">everywhere</span><h3>3 · Every device</h3><p>The same core on desktops, servers and Android. In Termux a phone creates, runs, changes and bundles apps – and the bundle runs on every other host.</p></div>
           </div>
         </div>
       </section>
@@ -133,8 +134,8 @@
       <section id="who">
         <div class="wrap">
           <div class="kicker reveal">Who it is for</div>
-          <h2 class="reveal">Built for web developers<br /><span class="soft">Useful to four groups</span></h2>
-          <p class="lead reveal">The core audience is developers with a web frontend and a backend who need a desktop app. The other paths are for the people around that app.</p>
+          <h2 class="reveal">For people who use apps<br /><span class="soft">And people who change them</span></h2>
+          <p class="lead reveal">Users get full-stack apps that install like any other app. Builders – with or without an AI harness – get a runtime that keeps those apps changeable. Teams and agents get the controls around them.</p>
           <div class="aud">
             <a class="aud-card reveal" href="use.html">
 <span class="ascii">┌────────┐
@@ -158,8 +159,8 @@
 <span class="ascii">$ openshell dev
   backend ready
   window open ▌</span>
-              <h3>I build apps · core audience</h3>
-              <p>Keep your frontend and your backend. Describe them in one file and get a native app.</p>
+              <h3>I build or change apps</h3>
+              <p>Keep your frontend and your backend, describe them in one file, and keep changing the app with your AI harness.</p>
               <ul><li>Five-minute quick start</li><li>Config, CLI and SDK</li><li>Packaging and releases</li></ul>
               <span class="go">For developers →</span>
             </a>
@@ -312,6 +313,27 @@
             <div class="step reveal"><div class="n">03 · use</div><h3>Native window</h3><p>The frontend appears in a real desktop window with tray, notifications and a live service menu.</p></div>
             <div class="step reveal"><div class="n">04 · optional</div><h3>Agent access</h3><p>If you want it, agents connect over MCP within the scopes you allow. Without it, nothing changes.</p></div>
           </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ evolve -->
+      <section id="evolve">
+        <div class="wrap">
+          <div class="kicker reveal">Change it with AI</div>
+          <h2 class="reveal">Apps that keep evolving<br /><span class="soft">Without recompiling</span></h2>
+          <p class="lead reveal">
+            Compiled programs are frozen: every change means a toolchain, a rebuild and a reinstall. An OpenShell app stays
+            a project folder of readable files, so your own AI harness can change it the moment you ask – and the running
+            app picks the change up. In a time when software is adapted by AI instead of shipped once, that flexibility is
+            the point.
+          </p>
+          <div class="steps">
+            <div class="step reveal"><div class="n">01 · open</div><h3>openshell dev</h3><p>The app runs with file watching and hot reload. <span class="mono">init</span> makes any existing web project ready.</p></div>
+            <div class="step reveal"><div class="n">02 · connect</div><h3>Your harness</h3><p>Claude Code, Codex, Cursor or any MCP client gets the developer tools through <span class="mono">openshell mcp</span>.</p></div>
+            <div class="step reveal"><div class="n">03 · change</div><h3>Edit and verify</h3><p>Services restart, compiled parts rebuild, the window reloads. The agent checks logs and clicks through the UI itself.</p></div>
+            <div class="step reveal"><div class="n">04 · hand on</div><h3>No compiler</h3><p><span class="mono">openshell package</span> makes a new installer or <span class="mono">.osapp</span> bundle. User data survives the update.</p></div>
+          </div>
+          <div class="callout mt-s reveal"><b>Safe by default.</b> Agents only connect when the app opts in, get the permission scopes you grant, ask before critical actions and are audited. Installed apps run in production mode without file watching, so the app a user relies on does not change under them – changes arrive as a new version.</div>
         </div>
       </section>
 
@@ -567,12 +589,13 @@
       <!-- ============================================================ platforms -->
       <section id="platforms">
         <div class="wrap">
-          <div class="kicker reveal">Beyond the desktop</div>
-          <h2 class="reveal">The same core<br /><span class="soft">Runs headless too</span></h2>
+          <div class="kicker reveal">Every device</div>
+          <h2 class="reveal">Build on your phone<br /><span class="soft">Run it everywhere</span></h2>
           <p class="lead reveal">
-            The desktop is the product. Because the core is platform-neutral, the same app can also run without a
-            window on a server, and in Termux on Android. A small platform adapter decides which programs may start.
-            The native Android app is still in progress.
+            The core is platform-neutral: the same app runs as a desktop app, headless on a server and on Android, and a
+            small platform adapter decides which programs may start. In Termux the phone becomes a full development
+            machine – create an app, let a coding agent change it, bundle it, and run the bundle on every other host. The
+            native Android app is still in progress.
           </p>
 
           <div class="devices reveal" aria-label="The same app on a desktop, a phone and a server">
@@ -586,7 +609,7 @@
                   <div class="svc"><span class="dot"></span>database main<span class="meta">3 tables</span></div>
                 </div>
               </div>
-              <div class="device-label">desktop · Windows, macOS, Linux · the main target</div>
+              <div class="device-label">desktop · Windows, macOS, Linux</div>
             </div>
             <div>
               <div class="phone">
@@ -620,9 +643,9 @@
 
           <div class="facts">
             <div class="fact reveal">
-              <h3>Platform adapters</h3>
-              <p>Desktop and server start any program. On Android only system tools and programs shipped with the app run – anything else gets an error that says what to use instead.</p>
-              <code>"platforms": ["desktop", "server"]</code>
+              <h3>Build on the phone</h3>
+              <p>In Termux, <span class="mono">create</span>, <span class="mono">dev</span> and <span class="mono">package</span> run on the phone with any toolchain from <span class="mono">pkg</span>, and a coding agent there connects with <span class="mono">openshell mcp</span>. The bundle runs on laptops, servers and the Android app.</p>
+              <code>openshell package --target bundle</code>
             </div>
             <div class="fact reveal">
               <h3>Made for phones</h3>
@@ -639,7 +662,7 @@
           <p class="planned reveal">
             <b>Status</b> The core and the CLI build for Android and run headless today, for example in Termux. The native
             Android app, a Kotlin host with a foreground service, builds in CI and has not yet run on a real phone.
-            Remote access with per-device tokens, allowlist and TLS is in the main branch. <b>Planned</b> Discovering
+            Remote access with per-device tokens, allowlist and TLS is part of 0.3. <b>Planned</b> Discovering
             devices on the network and deploying from one device to another. Details in the
             <a href="docs/platform-milestones.html">platform milestones</a>.
           </p>
@@ -873,8 +896,8 @@ curl -fsSL https://raw.githubusercontent.com/RobinsSuperSchmiede/EDA/main/script
       <!-- ============================================================ final -->
       <section class="final" id="download">
         <div>
-          <h2 class="reveal">Ship your web stack<br />as one desktop app</h2>
-          <p class="lead reveal">Start with one small app. If it fits, the rest follows the same way.</p>
+          <h2 class="reveal">Apps anyone can run<br />and anyone can change</h2>
+          <p class="lead reveal">Start with one small app. Change it with your AI harness. Run it on every device.</p>
           <div class="actions reveal">
             <a class="cta" href="download.html"><span>Download OpenShell</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
             <a class="btn btn--lg" href="https://github.com/RobinsSuperSchmiede/EDA">View on GitHub</a>

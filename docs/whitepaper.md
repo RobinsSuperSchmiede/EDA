@@ -128,26 +128,7 @@ able to run it, change it and share it – and the result should run on a laptop
 
 ### 3.1 Components
 
-```
-             people                                    AI agents (Claude, OpenAI, Ollama, LM Studio, any MCP client)
-                │                                                    │
-        ┌───────▼────────────────────────────────────────────────────▼────────┐
-        │  OpenShell desktop shell (Tauri 2)                                    │
-        │  native window + WebView · tray · notifications · approval dialogs   │
-        │  ┌───────────────────────────┐   ┌─────────────────────────────────┐ │
-        │  │ Runtime Manager           │   │ Agent Interaction Layer          │ │
-        │  │ start · health · restart  │   │ MCP + HTTP tools · UI bridge     │ │
-        │  │ build · logs · metrics    │   │ capabilities · OpenAPI import    │ │
-        │  │ ports · file watching     │   │ permissions · approvals · audit  │ │
-        │  └─────────────┬─────────────┘   └─────────────────────────────────┘ │
-        └────────────────┼─────────────────────────────────────────────────────┘
-                         │ manages separate processes – never compiled into the shell
-     ┌────────────┬──────┴──────┬────────────┬──────────────┐
-     ▼            ▼             ▼            ▼              ▼
-  frontend     backend       database     worker      local AI server
- React/Vue/  Python/Node/   SQLite/PG/    any         Ollama, LM Studio
- Svelte/HTML Java/C++/Go…   external…
-```
+![Figure 1 – People and AI agents use one generic shell. Its runtime manages the app's parts as separate processes; the dashed blocks are optional.](assets/whitepaper/architecture.svg)
 
 OpenShell is a Cargo workspace. Each crate has one responsibility:
 
@@ -200,6 +181,8 @@ Hosts exist for the desktop (Tauri), the terminal (headless CLI) and Android (Ko
 
 The separation between a prebuilt shell and an editable app is what lets an application change after it was
 written – by its author, by a user, or by an AI harness acting for either of them:
+
+![Figure 2 – The change loop. A harness works on a development copy; the new version is handed on as an installer or bundle.](assets/whitepaper/evolve.svg)
 
 1. **Open the app for development.** `openshell dev` runs the project with file watching, hot reload and broad agent
    permissions; `openshell init` makes an existing web project ready in one step and writes `AGENTS.md` and
@@ -328,6 +311,8 @@ control API and agents read it as the effective configuration.
 Each service has its own supervisor task. External callers never set states directly: they change the service's
 *desired state* (`run` or `stop`) through a `watch` channel, and the supervisor reconciles reality towards it. A
 service moves through these states:
+
+![Figure 3 – Service states and the transitions the supervisor drives.](assets/whitepaper/states.svg)
 
 | State | Meaning |
 |---|---|
@@ -470,6 +455,8 @@ Platform differences that applications or agents can observe live in one place: 
 (`crates/runtime/src/platform.rs`) that builds every command (services, setup, build, functions, tasks) and reports
 the platform's **capabilities**. The core never contains platform checks of its own.
 
+![Figure 4 – Three hosts, one unchanged core, one runtime adapter per platform.](assets/whitepaper/platforms.svg)
+
 | Adapter | Used for | Programs it may start |
 |---|---|---|
 | `DesktopAdapter` | Windows, macOS, Linux desktops; `server` variant without window and tray | Any program from `PATH` or the project |
@@ -519,6 +506,8 @@ were verified headless on an Android 16 emulator (static frontend, database migr
 
 Together, Termux support, the agent layer and portable bundles make the phone a place to *build* software, not only
 to run it:
+
+![Figure 5 – An app built on the phone runs unchanged on every other OpenShell host.](assets/whitepaper/phone.svg)
 
 ```bash
 openshell create notes --with frontend,backend,database   # on the phone, in Termux
@@ -674,15 +663,17 @@ never included in snapshots. A screenshot fallback for canvas-heavy interfaces i
 
 ### 9.7 Permissions, approvals and audit
 
+![Figure 6 – Every agent call passes the policy and, for listed scopes, a human approval; every outcome is audited.](assets/whitepaper/agent-call.svg)
+
 | Scope | Allows | Development | Production |
 |---|---|---|---|
-| `read` | State, logs, configuration, capability list | ✅ | ✅ |
-| `ui` | UI automation, window control, notifications | ✅ | ✅ |
-| `actions` | Capabilities that change data | ✅ | ✅ |
-| `services` | Start, stop, restart services | ✅ | – |
-| `files` | Read project files | ✅ | – |
-| `code` | Write project files | ✅ | – |
-| `system` | Declared tasks, JavaScript evaluation | – | – |
+| `read` | State, logs, configuration, capability list | Yes | Yes |
+| `ui` | UI automation, window control, notifications | Yes | Yes |
+| `actions` | Capabilities that change data | Yes | Yes |
+| `services` | Start, stop, restart services | Yes | No |
+| `files` | Read project files | Yes | No |
+| `code` | Write project files | Yes | No |
+| `system` | Declared tasks, JavaScript evaluation | No | No |
 
 - **Policy**: `agents.permissions` grants scopes, as one list or per mode. Production grants less than development.
 - **Approvals**: scopes in `agents.approval_required` (default `["system"]`) need a human decision – a dialog in the
@@ -751,6 +742,8 @@ browser opening a site the phone serves, a desktop tool using a database on a se
 listener** (default port 7420) with only three endpoints: `GET /v1/health`, `GET /v1/remote/info` and
 `POST /mcp/app`. It exposes the app profile – never developer tools, files, logs or the admin API – and the local control
 API is never reachable from other devices.
+
+![Figure 7 – What other devices can reach, and the layers in between.](assets/whitepaper/remote.svg)
 
 Optionally, individual services can be **exposed** on their own ports: `http` (websites and APIs, forwarded
 unchanged including WebSockets and uploads, with token login by header, `HttpOnly` cookie or a one-time
@@ -883,6 +876,8 @@ and the CI job `bench` fails on regressions and absolute budgets on Windows, mac
 
 Measured on Windows 11 with `examples/todo-app` (`openshell dev --headless`, Python backend), median of three runs:
 
+![Figure 8 – The shell's own footprint in 0.2.1 and 0.3.0. The table below has the exact values.](assets/whitepaper/performance.svg)
+
 | Metric | 0.2.1 | 0.3.0 |
 |---|---|---|
 | Start until all services are `running` | 472 ms | 461 ms |
@@ -899,14 +894,14 @@ and the headless shell (`OPENSHELL_WORKER_THREADS` overrides it) and release bui
 
 | | Tauri | Electron | Docker Compose | **OpenShell** |
 |---|---|---|---|---|
-| Native window | ✅ | ✅ | – | ✅ (Tauri 2) |
-| Backend in any language, supervised | – | – | ✅ | ✅ |
-| Health checks, restarts, dependency order | – | – | ✅ | ✅ |
-| Runs without daemon or VM | ✅ | ✅ | – | ✅ |
-| End-user installers per OS | ✅ | ✅ | – | ✅ (no per-app compilation) |
-| Ships interpreters with the app | – | Node.js only | via images | ✅ Python, Node.js, JRE, pinned |
-| Isolation | – | – | ✅ | resource limits; isolation levels planned |
-| Agent interface with permissions | – | – | – | ✅ (opt-in) |
+| Native window | Yes | Yes | No | Yes (Tauri 2) |
+| Backend in any language, supervised | No | No | Yes | Yes |
+| Health checks, restarts, dependency order | No | No | Yes | Yes |
+| Runs without daemon or VM | Yes | Yes | No | Yes |
+| End-user installers per OS | Yes | Yes | No | Yes (no per-app compilation) |
+| Ships interpreters with the app | No | Node.js only | via images | Yes: Python, Node.js, JRE, pinned |
+| Isolation | No | No | Yes | resource limits; isolation levels planned |
+| Agent interface with permissions | No | No | No | Yes (opt-in) |
 
 Use Tauri directly when the app is a frontend plus Rust. Use Electron when every copy needs the same Chromium and
 Node.js. Use containers to deploy server software on machines you control. OpenShell is for a web frontend plus a

@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="wp-perf" viewBox="0 0 760 372" role="img" aria-labelledby="wp-perf-title wp-perf-desc">
+<title id="wp-perf-title">Shell footprint, 0.2.1 compared with 0.3.0</title><desc id="wp-perf-desc">Six measurements on Windows 11 with examples/todo-app; lower is better in every panel.</desc>
+<style>
+#wp-perf text { font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif; fill: #1d211f; }
+#wp-perf .t { font-size: 15px; font-weight: 600; }
+#wp-perf .tl { font-size: 17px; font-weight: 600; }
+#wp-perf .s { font-size: 12.5px; fill: #5d635f; }
+#wp-perf .m { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 11.5px; fill: #1d211f; }
+#wp-perf .ms { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 10.5px; fill: #5d635f; }
+#wp-perf .lab { font-size: 12px; fill: #5d635f; font-style: italic; }
+#wp-perf .w { fill: #ffffff; }
+#wp-perf .box { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-perf .opt { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+#wp-perf .core { fill: #e4efe7; stroke: #1f6b45; stroke-width: 1.4; }
+#wp-perf .soft { fill: #f2f7f3; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-perf .agent { fill: #e6eef6; stroke: #2c5d8a; stroke-width: 1.3; }
+#wp-perf .bad { fill: #f8e9e7; stroke: #a3342f; stroke-width: 1.3; }
+#wp-perf .dark { fill: #1d211f; }
+#wp-perf .ar { fill: none; stroke: #5d635f; stroke-width: 1.4; }
+#wp-perf .arg { fill: none; stroke: #1f6b45; stroke-width: 1.6; }
+#wp-perf .arb { fill: none; stroke: #2c5d8a; stroke-width: 1.6; }
+#wp-perf .arr { fill: none; stroke: #a3342f; stroke-width: 1.4; stroke-dasharray: 4 3; }
+#wp-perf .dot { fill: none; stroke: #5d635f; stroke-width: 1.2; stroke-dasharray: 2 3; }
+</style>
+<defs><marker id="wp-perf-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d635f"/></marker><marker id="wp-perf-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6b45"/></marker><marker id="wp-perf-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c5d8a"/></marker><marker id="wp-perf-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3342f"/></marker></defs>
+<rect x="20" y="14" width="12" height="12" rx="2" fill="#2a78d6"/>
+<text class="s" x="38" y="25">0.2.1</text>
+<rect x="92" y="14" width="12" height="12" rx="2" fill="#eb6834"/>
+<text class="s" x="110" y="25">0.3.0</text>
+<text class="s" x="740" y="25" text-anchor="end">lower is better in every panel · own scale per panel</text>
+<text class="t" x="20" y="60">Idle CPU, nobody watching</text>
+<text class="s" x="370" y="60" text-anchor="end">% of one core</text>
+<path d="M62,74 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>Idle CPU, nobody watching – 0.2.1: 1.02 %</title></path>
+<text class="s" x="20" y="88">0.2.1</text>
+<text class="m" x="289.311475409836" y="88">1.02 %</text>
+<path d="M62,96 h45.9 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-45.9 z" fill="#eb6834"><title>Idle CPU, nobody watching – 0.3.0: 0.23 %</title></path>
+<text class="s" x="20" y="110">0.3.0</text>
+<text class="m" x="117.90356798457088" y="110">0.23 %</text>
+<path class="ar" d="M62,70 L62,122"/>
+<text class="t" x="390" y="60">Idle CPU, status polled every 2 s</text>
+<text class="s" x="740" y="60" text-anchor="end">% of one core</text>
+<path d="M432,74 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>Idle CPU, status polled every 2 s – 0.2.1: 0.78 %</title></path>
+<text class="s" x="390" y="88">0.2.1</text>
+<text class="m" x="659.311475409836" y="88">0.78 %</text>
+<path d="M432,96 h152.1 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-152.1 z" fill="#eb6834"><title>Idle CPU, status polled every 2 s – 0.3.0: 0.55 %</title></path>
+<text class="s" x="390" y="110">0.3.0</text>
+<text class="m" x="594.0529634300126" y="110">0.55 %</text>
+<path class="ar" d="M432,70 L432,122"/>
+<text class="t" x="20" y="168">Threads of the shell process</text>
+<text class="s" x="370" y="168" text-anchor="end">count</text>
+<path d="M62,182 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>Threads of the shell process – 0.2.1: 32</title></path>
+<text class="s" x="20" y="196">0.2.1</text>
+<text class="m" x="289.3114754098361" y="196">32</text>
+<path d="M62,204 h92.8 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-92.8 z" fill="#eb6834"><title>Threads of the shell process – 0.3.0: 14</title></path>
+<text class="s" x="20" y="218">0.3.0</text>
+<text class="m" x="164.8237704918033" y="218">14</text>
+<path class="ar" d="M62,178 L62,230"/>
+<text class="t" x="390" y="168">Shell memory, resident</text>
+<text class="s" x="740" y="168" text-anchor="end">MB</text>
+<path d="M432,182 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>Shell memory, resident – 0.2.1: 16.0 MB</title></path>
+<text class="s" x="390" y="196">0.2.1</text>
+<text class="m" x="659.311475409836" y="196">16.0 MB</text>
+<path d="M432,204 h207.6 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-207.6 z" fill="#eb6834"><title>Shell memory, resident – 0.3.0: 15.3 MB</title></path>
+<text class="s" x="390" y="218">0.3.0</text>
+<text class="m" x="649.6290983606557" y="218">15.3 MB</text>
+<path class="ar" d="M432,178 L432,230"/>
+<text class="t" x="20" y="276">Start until all services run</text>
+<text class="s" x="370" y="276" text-anchor="end">ms</text>
+<path d="M62,290 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>Start until all services run – 0.2.1: 472 ms</title></path>
+<text class="s" x="20" y="304">0.2.1</text>
+<text class="m" x="289.311475409836" y="304">472 ms</text>
+<path d="M62,312 h212.2 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-212.2 z" fill="#eb6834"><title>Start until all services run – 0.3.0: 461 ms</title></path>
+<text class="s" x="20" y="326">0.3.0</text>
+<text class="m" x="284.15379272020004" y="326">461 ms</text>
+<path class="ar" d="M62,286 L62,338"/>
+<text class="t" x="390" y="276">openshell binary</text>
+<text class="s" x="740" y="276" text-anchor="end">MB</text>
+<path d="M432,290 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>openshell binary – 0.2.1: 33.4 MB</title></path>
+<text class="s" x="390" y="304">0.2.1</text>
+<text class="m" x="659.311475409836" y="304">33.4 MB</text>
+<path d="M432,312 h186.2 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-186.2 z" fill="#eb6834"><title>openshell binary – 0.3.0: 28.7 MB</title></path>
+<text class="s" x="390" y="326">0.3.0</text>
+<text class="m" x="628.1688426425837" y="326">28.7 MB</text>
+<path class="ar" d="M432,286 L432,338"/>
+<text class="s" x="20" y="364">Median of three runs, measured from the operating system (scripts/bench.py).</text>
+</svg>

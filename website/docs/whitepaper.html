@@ -12,6 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;450;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="../assets/site.css" />
     <link rel="stylesheet" href="../assets/pages.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet" />
   </head>
   <body data-page="docs" class="page docs-page">
     <!-- chrome:header -->
@@ -36,7 +37,7 @@
 
     <main class="docs">
       <aside class="docs-nav" id="docs-nav"><div class="docs-search"><input type="search" id="doc-search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs" /><div class="search-results" id="search-results" hidden></div></div><nav aria-label="Documentation"><a class="docs-home" href="index.html">Overview</a><h4>Overview</h4><a href="whitepaper.html" aria-current="page">White paper</a><h4>Learn</h4><a href="getting-started.html">Getting started</a><a href="tutorial.html">Tutorial</a><a href="building-blocks.html">Building blocks</a><a href="languages.html">Languages</a><h4>Reference</h4><a href="configuration.html">Configuration</a><a href="cli.html">CLI</a><a href="sdk.html">Frontend SDK</a><a href="control-api.html">Control API</a><h4>Ship and run</h4><a href="installers.html">Installers and releases</a><a href="platforms.html">Platforms</a><a href="remote-access.html">Remote access</a><a href="android-app.html">Android app</a><h4>AI agents</h4><a href="agents.html">Agent Interaction Layer</a><a href="ai.html">AI material</a><a href="ai-app-development.html">Building apps with AI</a><h4>Project</h4><a href="architecture.html">Architecture</a><a href="platform-milestones.html">Platform milestones</a><a href="roadmap.html">Roadmap</a><a href="changelog.html">Changelog</a><a href="security.html">Security policy</a><a href="contributing.html">Contributing</a></nav></aside>
-      <article class="prose" data-source="docs/whitepaper.md">
+      <article class="prose paper" data-source="docs/whitepaper.md">
         <div class="crumbs"><a href="index.html">Docs</a><span>/</span><span>Overview</span></div>
         <p class="doc-pdf"><a class="btn btn--sm" href="../openshell-whitepaper.pdf" download>Download as PDF</a></p><h1 id="openshell-white-paper">OpenShell White Paper</h1>
 <p><strong>Full-stack apps that anyone can run – and that people and their own AI harnesses can keep changing, without
@@ -117,24 +118,94 @@ adapters; portable bundles that run unchanged on every host.</li><li><strong>Mob
 <div class="table-wrap"><table><thead><tr><th>Principle</th><th>Consequence</th></tr></thead><tbody><tr><td><strong>The shell is not the app</strong></td><td>Frontend and backend stay normal, independent projects that also run without OpenShell. The shell is never recompiled for an application; shell improvements reach every app by re-packaging.</td></tr><tr><td><strong>Apps stay open to change</strong></td><td>An app is always a project folder plus <code>openshell.json</code>, also inside an installer or bundle. In development mode interpreted parts change live and compiled services are rebuilt by the runtime – the fast, local loop AI harnesses need.</td></tr><tr><td><strong>Declarative, readable configuration</strong></td><td>One <code>openshell.json</code> (or TOML) is the only source of truth. Detection happens once, in <code>openshell init</code>, and produces a file the developer reviews. Unknown fields are errors.</td></tr><tr><td><strong>Native processes, not containers</strong></td><td>No daemon, no VM, no images. Services are ordinary processes with the user's rights; a start takes well under a second.</td></tr><tr><td><strong>Supervision as reconciliation</strong></td><td>Each service has a supervisor that drives it towards a <em>desired state</em>. Start, stop and restart are changes of that state, so races resolve naturally.</td></tr><tr><td><strong>Platform adapters, not platform forks</strong></td><td>One core for desktop, server and Android. Only command construction, capabilities and lifecycle differ.</td></tr><tr><td><strong>Agents are opt-in and policy-bound</strong></td><td>The agent layer is closed by default. When open, every tool call passes permission scopes, optional human approval and an audit log.</td></tr><tr><td><strong>Semantic interfaces over pixels</strong></td><td>Agents prefer the app's own functions; UI automation uses an accessibility-style snapshot with element references rather than screenshots.</td></tr><tr><td><strong>No magic, no lock-in</strong></td><td>Everything OpenShell does follows from the configuration. Leaving OpenShell means writing your own launcher and installer – not rewriting the app.</td></tr></tbody></table></div>
 <h2 id="3-architecture-overview">3. Architecture overview<a class="anchor" href="#3-architecture-overview" aria-label="Link to this section">#</a></h2>
 <h3 id="31-components">3.1 Components<a class="anchor" href="#31-components" aria-label="Link to this section">#</a></h3>
-<div class="codeblock"><pre><code>             people                                    AI agents (Claude, OpenAI, Ollama, LM Studio, any MCP client)
-                │                                                    │
-        ┌───────▼────────────────────────────────────────────────────▼────────┐
-        │  OpenShell desktop shell (Tauri 2)                                    │
-        │  native window + WebView · tray · notifications · approval dialogs   │
-        │  ┌───────────────────────────┐   ┌─────────────────────────────────┐ │
-        │  │ Runtime Manager           │   │ Agent Interaction Layer          │ │
-        │  │ start · health · restart  │   │ MCP + HTTP tools · UI bridge     │ │
-        │  │ build · logs · metrics    │   │ capabilities · OpenAPI import    │ │
-        │  │ ports · file watching     │   │ permissions · approvals · audit  │ │
-        │  └─────────────┬─────────────┘   └─────────────────────────────────┘ │
-        └────────────────┼─────────────────────────────────────────────────────┘
-                         │ manages separate processes – never compiled into the shell
-     ┌────────────┬──────┴──────┬────────────┬──────────────┐
-     ▼            ▼             ▼            ▼              ▼
-  frontend     backend       database     worker      local AI server
- React/Vue/  Python/Node/   SQLite/PG/    any         Ollama, LM Studio
- Svelte/HTML Java/C++/Go…   external…</code></pre></div>
+<figure class="figure"><svg xmlns="http://www.w3.org/2000/svg" id="wp-arch" viewBox="0 0 760 548" role="img" aria-labelledby="wp-arch-title wp-arch-desc">
+<title id="wp-arch-title">OpenShell architecture</title><desc id="wp-arch-desc">People and AI agents use one generic shell; the shell&#x27;s runtime manages the app&#x27;s parts as separate processes.</desc>
+<style>
+#wp-arch text { font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif; fill: #1d211f; }
+#wp-arch .t { font-size: 15px; font-weight: 600; }
+#wp-arch .tl { font-size: 17px; font-weight: 600; }
+#wp-arch .s { font-size: 12.5px; fill: #5d635f; }
+#wp-arch .m { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 11.5px; fill: #1d211f; }
+#wp-arch .ms { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 10.5px; fill: #5d635f; }
+#wp-arch .lab { font-size: 12px; fill: #5d635f; font-style: italic; }
+#wp-arch .w { fill: #ffffff; }
+#wp-arch .box { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-arch .opt { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+#wp-arch .core { fill: #e4efe7; stroke: #1f6b45; stroke-width: 1.4; }
+#wp-arch .soft { fill: #f2f7f3; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-arch .agent { fill: #e6eef6; stroke: #2c5d8a; stroke-width: 1.3; }
+#wp-arch .bad { fill: #f8e9e7; stroke: #a3342f; stroke-width: 1.3; }
+#wp-arch .dark { fill: #1d211f; }
+#wp-arch .ar { fill: none; stroke: #5d635f; stroke-width: 1.4; }
+#wp-arch .arg { fill: none; stroke: #1f6b45; stroke-width: 1.6; }
+#wp-arch .arb { fill: none; stroke: #2c5d8a; stroke-width: 1.6; }
+#wp-arch .arr { fill: none; stroke: #a3342f; stroke-width: 1.4; stroke-dasharray: 4 3; }
+#wp-arch .dot { fill: none; stroke: #5d635f; stroke-width: 1.2; stroke-dasharray: 2 3; }
+</style>
+<defs><marker id="wp-arch-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d635f"/></marker><marker id="wp-arch-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6b45"/></marker><marker id="wp-arch-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c5d8a"/></marker><marker id="wp-arch-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3342f"/></marker></defs>
+<rect class="box" x="60" y="16" width="260" height="56" rx="10"/>
+<text class="t" x="190.0" y="40" text-anchor="middle">People</text>
+<text class="s" x="190.0" y="59" text-anchor="middle">window, tray, installers, approvals</text>
+<rect class="agent" x="440" y="16" width="260" height="56" rx="10"/>
+<text class="t" x="570.0" y="40" text-anchor="middle">AI agents and harnesses</text>
+<text class="s" x="570.0" y="59" text-anchor="middle">MCP or HTTP/JSON, opt-in per app</text>
+<path class="ar" d="M190,72 L190,104" marker-end="url(#wp-arch-a)"/>
+<path class="arb" d="M570,72 L570,104" marker-end="url(#wp-arch-b)"/>
+<rect class="core" x="20" y="106" width="720" height="262" rx="14"/>
+<text class="tl" x="40" y="134">OpenShell – the shell, built once (Rust, Tauri 2)</text>
+<text class="s" x="40" y="154">never recompiled for an app; improvements reach every app by re-packaging</text>
+<rect class="w" x="40" y="168" width="220" height="40" rx="8"/>
+<text class="t" x="52" y="186">Desktop host</text>
+<text class="s" x="52" y="202">window · tray · dialogs</text>
+<rect class="w" x="270" y="168" width="220" height="40" rx="8"/>
+<text class="t" x="282" y="186">Headless CLI</text>
+<text class="s" x="282" y="202">terminal · servers</text>
+<rect class="w" x="500" y="168" width="220" height="40" rx="8"/>
+<text class="t" x="512" y="186">Android host</text>
+<text class="s" x="512" y="202">WebView · foreground service</text>
+<rect class="soft" x="40" y="222" width="330" height="104" rx="10"/>
+<text class="t" x="54" y="246">Runtime manager</text>
+<text class="s" x="54" y="265">plan · supervisors · health probes</text>
+<text class="s" x="54" y="282">restarts · logs · metrics · limits</text>
+<text class="s" x="54" y="299">static server · file watching · databases</text>
+<rect class="agent" x="390" y="222" width="330" height="104" rx="10"/>
+<text class="t" x="404" y="246">Agent interaction layer</text>
+<text class="s" x="404" y="265">MCP and HTTP tools · UI bridge</text>
+<text class="s" x="404" y="282">capabilities · OpenAPI import</text>
+<text class="s" x="404" y="299">permissions · approvals · audit log</text>
+<rect class="w" x="40" y="334" width="680" height="24" rx="6"/>
+<text class="s" x="380" y="350" text-anchor="middle">Control API on 127.0.0.1 with tokens  ·  optional remote gateway for other devices</text>
+<path class="arg" d="M205,368 L205,396" marker-end="url(#wp-arch-g)"/>
+<path class="arg" d="M88,404 L672,404"/>
+<text class="lab" x="380" y="396" text-anchor="middle">manages separate processes – never compiled into the shell</text>
+<path class="arg" d="M88,404 L88,428" marker-end="url(#wp-arch-g)"/>
+<rect class="box" x="20" y="430" width="136" height="78" rx="10"/>
+<text class="t" x="88.0" y="454" text-anchor="middle">Frontend</text>
+<text class="s" x="88.0" y="473" text-anchor="middle">React, Vue, Svelte,</text>
+<text class="s" x="88.0" y="490" text-anchor="middle">plain HTML</text>
+<path class="arg" d="M234,404 L234,428" marker-end="url(#wp-arch-g)"/>
+<rect class="box" x="166" y="430" width="136" height="78" rx="10"/>
+<text class="t" x="234.0" y="454" text-anchor="middle">Backend</text>
+<text class="s" x="234.0" y="473" text-anchor="middle">Python, Node.js, Java,</text>
+<text class="s" x="234.0" y="490" text-anchor="middle">C++, Go, Rust, .NET</text>
+<path class="arg" d="M380,404 L380,428" marker-end="url(#wp-arch-g)"/>
+<rect class="opt" x="312" y="430" width="136" height="78" rx="10"/>
+<text class="t" x="380.0" y="454" text-anchor="middle">Database</text>
+<text class="s" x="380.0" y="473" text-anchor="middle">built-in SQLite,</text>
+<text class="s" x="380.0" y="490" text-anchor="middle">migrations</text>
+<path class="arg" d="M526,404 L526,428" marker-end="url(#wp-arch-g)"/>
+<rect class="opt" x="458" y="430" width="136" height="78" rx="10"/>
+<text class="t" x="526.0" y="454" text-anchor="middle">Functions</text>
+<text class="s" x="526.0" y="473" text-anchor="middle">scripts for agents,</text>
+<text class="s" x="526.0" y="490" text-anchor="middle">JSON in, JSON out</text>
+<path class="arg" d="M672,404 L672,428" marker-end="url(#wp-arch-g)"/>
+<rect class="opt" x="604" y="430" width="136" height="78" rx="10"/>
+<text class="t" x="672.0" y="454" text-anchor="middle">Workers, AI</text>
+<text class="s" x="672.0" y="473" text-anchor="middle">any process, Ollama,</text>
+<text class="s" x="672.0" y="490" text-anchor="middle">LM Studio</text>
+<rect class="opt" x="20" y="522" width="26" height="14" rx="3"/>
+<text class="s" x="54" y="533">optional building block – every part is optional; use any combination</text>
+</svg><figcaption>Figure 1 – People and AI agents use one generic shell. Its runtime manages the app's parts as separate processes; the dashed blocks are optional.</figcaption></figure>
 <p>OpenShell is a Cargo workspace. Each crate has one responsibility:</p>
 <div class="table-wrap"><table><thead><tr><th>Crate / package</th><th>Responsibility</th></tr></thead><tbody><tr><td><code>openshell-config</code> (<code>crates/config</code>)</td><td>The <code>openshell.json</code> model, validation with precise paths, <code>${...}</code> interpolation, the runtime and language tables</td></tr><tr><td><code>openshell-runtime</code> (<code>crates/runtime</code>)</td><td>The plan (ports, URLs, probes), a supervisor per service, processes, platform adapters and capabilities, health checks, logs, metrics, resource limits, the static server, file watching, lifecycle</td></tr><tr><td><code>openshell-agent</code> (<code>crates/agent</code>)</td><td>Permission policy, approvals, audit log, UI bridge hub and <code>bridge.js</code>, the tool catalogue, MCP JSON-RPC, AI provider discovery</td></tr><tr><td><code>openshell-core</code> (<code>crates/core</code>)</td><td><code>Shell</code> = runtime + agent layer; control API, remote gateway, tool implementations, OpenAPI import, built-in databases, agent sessions, bundles, MCP stdio proxy, headless runner, <code>runtime.json</code></td></tr><tr><td><code>openshell</code> (<code>crates/cli</code>)</td><td>The command-line interface; templates are embedded from <code>templates/</code></td></tr><tr><td><code>openshell-package</code> (<code>crates/package</code>)</td><td>Installers: staging, re-branding the executable icon, the Tauri bundler</td></tr><tr><td><code>openshell-desktop</code> (<code>apps/desktop</code>)</td><td>The Tauri 2 application: window, host implementation, title-bar and tray menus, loading screen, runtime panel, <code>--mcp</code> and <code>--headless</code> modes</td></tr><tr><td><code>openshell-android</code> (<code>crates/android</code>, <code>apps/android</code>)</td><td>JNI bridge and Kotlin host for Android</td></tr><tr><td><code>@openshell/sdk</code> (<code>packages/sdk</code>)</td><td>Optional frontend SDK, also served by every shell at <code>/sdk.js</code></td></tr></tbody></table></div>
 <p>Data flows in one direction: CLI, SDK and agents talk to the <strong>control API</strong> (<code>crates/core/src/server.rs</code>, bound to
@@ -157,6 +228,61 @@ too many crashes per minute.</li><li>The CLI follows logs and approval requests 
 <h3 id="34-how-an-app-evolves-with-an-ai-harness">3.4 How an app evolves with an AI harness<a class="anchor" href="#34-how-an-app-evolves-with-an-ai-harness" aria-label="Link to this section">#</a></h3>
 <p>The separation between a prebuilt shell and an editable app is what lets an application change after it was
 written – by its author, by a user, or by an AI harness acting for either of them:</p>
+<figure class="figure"><svg xmlns="http://www.w3.org/2000/svg" id="wp-evolve" viewBox="0 0 760 300" role="img" aria-labelledby="wp-evolve-title wp-evolve-desc">
+<title id="wp-evolve-title">How an app evolves with an AI harness</title><desc id="wp-evolve-desc">Open the app for development, connect a harness, change and verify, hand the new version on – without recompiling the shell.</desc>
+<style>
+#wp-evolve text { font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif; fill: #1d211f; }
+#wp-evolve .t { font-size: 15px; font-weight: 600; }
+#wp-evolve .tl { font-size: 17px; font-weight: 600; }
+#wp-evolve .s { font-size: 12.5px; fill: #5d635f; }
+#wp-evolve .m { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 11.5px; fill: #1d211f; }
+#wp-evolve .ms { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 10.5px; fill: #5d635f; }
+#wp-evolve .lab { font-size: 12px; fill: #5d635f; font-style: italic; }
+#wp-evolve .w { fill: #ffffff; }
+#wp-evolve .box { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-evolve .opt { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+#wp-evolve .core { fill: #e4efe7; stroke: #1f6b45; stroke-width: 1.4; }
+#wp-evolve .soft { fill: #f2f7f3; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-evolve .agent { fill: #e6eef6; stroke: #2c5d8a; stroke-width: 1.3; }
+#wp-evolve .bad { fill: #f8e9e7; stroke: #a3342f; stroke-width: 1.3; }
+#wp-evolve .dark { fill: #1d211f; }
+#wp-evolve .ar { fill: none; stroke: #5d635f; stroke-width: 1.4; }
+#wp-evolve .arg { fill: none; stroke: #1f6b45; stroke-width: 1.6; }
+#wp-evolve .arb { fill: none; stroke: #2c5d8a; stroke-width: 1.6; }
+#wp-evolve .arr { fill: none; stroke: #a3342f; stroke-width: 1.4; stroke-dasharray: 4 3; }
+#wp-evolve .dot { fill: none; stroke: #5d635f; stroke-width: 1.2; stroke-dasharray: 2 3; }
+</style>
+<defs><marker id="wp-evolve-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d635f"/></marker><marker id="wp-evolve-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6b45"/></marker><marker id="wp-evolve-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c5d8a"/></marker><marker id="wp-evolve-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3342f"/></marker></defs>
+<rect class="box" x="20" y="58" width="162" height="128" rx="10"/>
+<text class="t" x="34" y="84">1  Open</text>
+<text class="m" x="34" y="106">openshell dev</text>
+<text class="s" x="34" y="132">file watching,</text>
+<text class="s" x="34" y="149">hot reload</text>
+<path class="ar" d="M184,122 L204,122" marker-end="url(#wp-evolve-a)"/>
+<rect class="agent" x="206" y="58" width="162" height="128" rx="10"/>
+<text class="t" x="220" y="84">2  Connect</text>
+<text class="m" x="220" y="106">openshell mcp</text>
+<text class="s" x="220" y="132">the harness gets the</text>
+<text class="s" x="220" y="149">developer profile</text>
+<path class="ar" d="M370,122 L390,122" marker-end="url(#wp-evolve-a)"/>
+<rect class="core" x="392" y="58" width="162" height="128" rx="10"/>
+<text class="t" x="406" y="84">3  Change, verify</text>
+<text class="m" x="406" y="106">ui_snapshot</text>
+<text class="s" x="406" y="132">services restart,</text>
+<text class="s" x="406" y="149">the window reloads</text>
+<path class="ar" d="M556,122 L576,122" marker-end="url(#wp-evolve-a)"/>
+<rect class="box" x="578" y="58" width="162" height="128" rx="10"/>
+<text class="t" x="592" y="84">4  Hand on</text>
+<text class="m" x="592" y="106">openshell package</text>
+<text class="s" x="592" y="132">installer or .osapp,</text>
+<text class="s" x="592" y="149">no compiler needed</text>
+<path class="arg" d="M512,58 C512,26 432,26 432,56" marker-end="url(#wp-evolve-g)"/>
+<text class="lab" x="472" y="18" text-anchor="middle">repeat until it works</text>
+<rect class="w" x="20" y="210" width="720" height="34" rx="8"/>
+<rect x="20" y="210" width="720" height="34" rx="8" fill="none" stroke="#1f6b45" stroke-width="1.2"/>
+<text class="t" x="380" y="232" text-anchor="middle">The shell is never recompiled – apps stay project folders with one openshell.json</text>
+<text class="s" x="380" y="276" text-anchor="middle">Installed apps run in production mode without file watching; changes arrive as a new version.</text>
+</svg><figcaption>Figure 2 – The change loop. A harness works on a development copy; the new version is handed on as an installer or bundle.</figcaption></figure>
 <ol><li><strong>Open the app for development.</strong> <code>openshell dev</code> runs the project with file watching, hot reload and broad agent
 permissions; <code>openshell init</code> makes an existing web project ready in one step and writes <code>AGENTS.md</code> and
 <code>CLAUDE.md</code>, so a coding agent finds the rules on its own.</li><li><strong>Connect the harness.</strong> <code>claude mcp add my-app -- openshell mcp --project .</code> (or the equivalent for Codex,
@@ -237,6 +363,74 @@ control API and agents read it as the effective configuration.</p>
 <p>Each service has its own supervisor task. External callers never set states directly: they change the service's
 <em>desired state</em> (<code>run</code> or <code>stop</code>) through a <code>watch</code> channel, and the supervisor reconciles reality towards it. A
 service moves through these states:</p>
+<figure class="figure"><svg xmlns="http://www.w3.org/2000/svg" id="wp-states" viewBox="0 0 760 340" role="img" aria-labelledby="wp-states-title wp-states-desc">
+<title id="wp-states-title">Service states</title><desc id="wp-states-desc">The supervisor moves a service from stopped through pending, setup, building and starting to running; crashes go through backoff, too many crashes end in failed.</desc>
+<style>
+#wp-states text { font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif; fill: #1d211f; }
+#wp-states .t { font-size: 15px; font-weight: 600; }
+#wp-states .tl { font-size: 17px; font-weight: 600; }
+#wp-states .s { font-size: 12.5px; fill: #5d635f; }
+#wp-states .m { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 11.5px; fill: #1d211f; }
+#wp-states .ms { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 10.5px; fill: #5d635f; }
+#wp-states .lab { font-size: 12px; fill: #5d635f; font-style: italic; }
+#wp-states .w { fill: #ffffff; }
+#wp-states .box { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-states .opt { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+#wp-states .core { fill: #e4efe7; stroke: #1f6b45; stroke-width: 1.4; }
+#wp-states .soft { fill: #f2f7f3; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-states .agent { fill: #e6eef6; stroke: #2c5d8a; stroke-width: 1.3; }
+#wp-states .bad { fill: #f8e9e7; stroke: #a3342f; stroke-width: 1.3; }
+#wp-states .dark { fill: #1d211f; }
+#wp-states .ar { fill: none; stroke: #5d635f; stroke-width: 1.4; }
+#wp-states .arg { fill: none; stroke: #1f6b45; stroke-width: 1.6; }
+#wp-states .arb { fill: none; stroke: #2c5d8a; stroke-width: 1.6; }
+#wp-states .arr { fill: none; stroke: #a3342f; stroke-width: 1.4; stroke-dasharray: 4 3; }
+#wp-states .dot { fill: none; stroke: #5d635f; stroke-width: 1.2; stroke-dasharray: 2 3; }
+</style>
+<defs><marker id="wp-states-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d635f"/></marker><marker id="wp-states-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6b45"/></marker><marker id="wp-states-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c5d8a"/></marker><marker id="wp-states-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3342f"/></marker></defs>
+<rect class="box" x="20" y="150" width="92" height="38" rx="19"/>
+<text class="m" x="66.0" y="174" text-anchor="middle">stopped</text>
+<rect class="box" x="130" y="150" width="92" height="38" rx="19"/>
+<text class="m" x="176.0" y="174" text-anchor="middle">pending</text>
+<rect class="box" x="240" y="150" width="82" height="38" rx="19"/>
+<text class="m" x="281.0" y="174" text-anchor="middle">setup</text>
+<rect class="box" x="340" y="150" width="92" height="38" rx="19"/>
+<text class="m" x="386.0" y="174" text-anchor="middle">building</text>
+<rect class="box" x="450" y="150" width="92" height="38" rx="19"/>
+<text class="m" x="496.0" y="174" text-anchor="middle">starting</text>
+<rect class="core" x="600" y="150" width="108" height="38" rx="19"/>
+<text class="m" x="654.0" y="174" text-anchor="middle">running</text>
+<rect class="box" x="600" y="262" width="108" height="38" rx="19"/>
+<text class="m" x="654.0" y="286" text-anchor="middle">unhealthy</text>
+<rect class="box" x="450" y="40" width="92" height="38" rx="19"/>
+<text class="m" x="496.0" y="64" text-anchor="middle">backoff</text>
+<rect class="bad" x="290" y="40" width="92" height="38" rx="19"/>
+<text class="m" x="336.0" y="64" text-anchor="middle">failed</text>
+<rect class="box" x="240" y="262" width="104" height="38" rx="19"/>
+<text class="m" x="292.0" y="286" text-anchor="middle">stopping</text>
+<path class="ar" d="M114,169 L128,169" marker-end="url(#wp-states-a)"/>
+<path class="ar" d="M224,169 L238,169" marker-end="url(#wp-states-a)"/>
+<path class="ar" d="M324,169 L338,169" marker-end="url(#wp-states-a)"/>
+<path class="ar" d="M434,169 L448,169" marker-end="url(#wp-states-a)"/>
+<path class="arg" d="M544,169 L598,169" marker-end="url(#wp-states-g)"/>
+<text class="lab" x="571" y="160" text-anchor="middle">healthy</text>
+<path class="ar" d="M640,190 L640,260" marker-end="url(#wp-states-a)"/>
+<text class="lab" x="632" y="230" text-anchor="end">probe fails</text>
+<path class="arg" d="M668,260 L668,190" marker-end="url(#wp-states-g)"/>
+<text class="lab" x="676" y="230">passes</text>
+<path class="arr" d="M654,150 C654,70 600,59 544,59" marker-end="url(#wp-states-r)"/>
+<text class="lab" x="640" y="96">crash</text>
+<path class="ar" d="M496,78 L496,148" marker-end="url(#wp-states-a)"/>
+<text class="lab" x="504" y="118">0.5 s … 10 s backoff</text>
+<path class="arr" d="M450,59 L384,59" marker-end="url(#wp-states-r)"/>
+<text class="lab" x="417" y="28" text-anchor="middle">more than max_restarts per minute</text>
+<path class="ar" d="M240,281 C150,281 66,260 66,190" marker-end="url(#wp-states-a)"/>
+<text class="lab" x="130" y="300" text-anchor="middle">stopped</text>
+<path class="ar" d="M598,281 L346,281" marker-end="url(#wp-states-a)"/>
+<text class="lab" x="470" y="274" text-anchor="middle">stop (from any running state)</text>
+<text class="lab" x="176" y="214" text-anchor="middle">waits for depends_on</text>
+<text class="s" x="20" y="330">Exited and crashed services with restart “never” stay exited / crashed.</text>
+</svg><figcaption>Figure 3 – Service states and the transitions the supervisor drives.</figcaption></figure>
 <div class="table-wrap"><table><thead><tr><th>State</th><th>Meaning</th></tr></thead><tbody><tr><td><code>stopped</code></td><td>Not running and not supposed to run</td></tr><tr><td><code>pending</code></td><td>Waiting for its dependencies to become healthy</td></tr><tr><td><code>setup</code></td><td>Running its one-time setup command (<code>npm install</code>, skipped when <code>creates</code> exists)</td></tr><tr><td><code>building</code></td><td>Running its build step (compiled services)</td></tr><tr><td><code>starting</code></td><td>Process started, waiting for the health check</td></tr><tr><td><code>running</code></td><td>Running and healthy</td></tr><tr><td><code>unhealthy</code></td><td>Running, but the health check fails</td></tr><tr><td><code>stopping</code></td><td>Being stopped</td></tr><tr><td><code>backoff</code></td><td>Crashed; waiting before the next restart</td></tr><tr><td><code>exited</code> / <code>crashed</code></td><td>Exited with code 0 / with an error and not restarted</td></tr><tr><td><code>failed</code></td><td>Could not be started, or crashed too often</td></tr></tbody></table></div>
 <p><strong>Dependencies.</strong> <code>depends_on</code> orders the start: a service starts only when its dependencies are healthy, and stops
 before them. Shutdown runs in reverse dependency order with a grace period (<code>stop_timeout_ms</code>, default
@@ -319,6 +513,70 @@ is not pinned or differs from its pin.</li></ol>
 <p>Platform differences that applications or agents can observe live in one place: a <code>RuntimeAdapter</code>
 (<code>crates/runtime/src/platform.rs</code>) that builds every command (services, setup, build, functions, tasks) and reports
 the platform's <strong>capabilities</strong>. The core never contains platform checks of its own.</p>
+<figure class="figure"><svg xmlns="http://www.w3.org/2000/svg" id="wp-platforms" viewBox="0 0 760 392" role="img" aria-labelledby="wp-platforms-title wp-platforms-desc">
+<title id="wp-platforms-title">Hosts, core and platform adapters</title><desc id="wp-platforms-desc">Three hosts run one unchanged core; a runtime adapter per platform builds every command and reports capabilities.</desc>
+<style>
+#wp-platforms text { font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif; fill: #1d211f; }
+#wp-platforms .t { font-size: 15px; font-weight: 600; }
+#wp-platforms .tl { font-size: 17px; font-weight: 600; }
+#wp-platforms .s { font-size: 12.5px; fill: #5d635f; }
+#wp-platforms .m { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 11.5px; fill: #1d211f; }
+#wp-platforms .ms { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 10.5px; fill: #5d635f; }
+#wp-platforms .lab { font-size: 12px; fill: #5d635f; font-style: italic; }
+#wp-platforms .w { fill: #ffffff; }
+#wp-platforms .box { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-platforms .opt { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+#wp-platforms .core { fill: #e4efe7; stroke: #1f6b45; stroke-width: 1.4; }
+#wp-platforms .soft { fill: #f2f7f3; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-platforms .agent { fill: #e6eef6; stroke: #2c5d8a; stroke-width: 1.3; }
+#wp-platforms .bad { fill: #f8e9e7; stroke: #a3342f; stroke-width: 1.3; }
+#wp-platforms .dark { fill: #1d211f; }
+#wp-platforms .ar { fill: none; stroke: #5d635f; stroke-width: 1.4; }
+#wp-platforms .arg { fill: none; stroke: #1f6b45; stroke-width: 1.6; }
+#wp-platforms .arb { fill: none; stroke: #2c5d8a; stroke-width: 1.6; }
+#wp-platforms .arr { fill: none; stroke: #a3342f; stroke-width: 1.4; stroke-dasharray: 4 3; }
+#wp-platforms .dot { fill: none; stroke: #5d635f; stroke-width: 1.2; stroke-dasharray: 2 3; }
+</style>
+<defs><marker id="wp-platforms-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d635f"/></marker><marker id="wp-platforms-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6b45"/></marker><marker id="wp-platforms-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c5d8a"/></marker><marker id="wp-platforms-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3342f"/></marker></defs>
+<rect class="box" x="20" y="16" width="230" height="62" rx="10"/>
+<text class="t" x="34" y="40">Desktop app</text>
+<text class="s" x="34" y="59">Tauri: window, tray, dialogs</text>
+<path class="ar" d="M135,78 L135,110" marker-end="url(#wp-platforms-a)"/>
+<rect class="box" x="265" y="16" width="230" height="62" rx="10"/>
+<text class="t" x="279" y="40">Headless CLI</text>
+<text class="s" x="279" y="59">terminal, servers, Termux</text>
+<path class="ar" d="M380,78 L380,110" marker-end="url(#wp-platforms-a)"/>
+<rect class="box" x="510" y="16" width="230" height="62" rx="10"/>
+<text class="t" x="524" y="40">Android app</text>
+<text class="s" x="524" y="59">Kotlin, WebView, service</text>
+<path class="ar" d="M625,78 L625,110" marker-end="url(#wp-platforms-a)"/>
+<rect class="core" x="20" y="112" width="720" height="132" rx="14"/>
+<text class="tl" x="40" y="140">One core, the same everywhere</text>
+<text class="s" x="720" y="140" text-anchor="end">hosts plug in through the Host trait and forward lifecycle events</text>
+<text class="m" x="40" y="176">openshell-core</text>
+<text class="s" x="200" y="176">Shell, control API, MCP, remote gateway, databases</text>
+<text class="m" x="40" y="198">openshell-agent</text>
+<text class="s" x="200" y="198">policy, approvals, audit log, UI bridge, tool catalogue</text>
+<text class="m" x="40" y="220">openshell-runtime</text>
+<text class="s" x="200" y="220">plan, supervisors, health, logs, metrics, limits, lifecycle</text>
+<path class="arg" d="M380,244 L380,278" marker-end="url(#wp-platforms-g)"/>
+<text class="lab" x="392" y="266">RuntimeAdapter – builds every command, reports capabilities</text>
+<rect class="soft" x="20" y="280" width="230" height="96" rx="10"/>
+<text class="m" x="34" y="304">DesktopAdapter</text>
+<text class="s" x="34" y="324">Windows, macOS, Linux, servers</text>
+<text class="s" x="34" y="341">any program; job objects or</text>
+<text class="s" x="34" y="358">process groups</text>
+<rect class="soft" x="265" y="280" width="230" height="96" rx="10"/>
+<text class="m" x="279" y="304">AndroidAdapter</text>
+<text class="s" x="279" y="324">the Android app</text>
+<text class="s" x="279" y="341">system tools and programs</text>
+<text class="s" x="279" y="358">bundled in the APK</text>
+<rect class="soft" x="510" y="280" width="230" height="96" rx="10"/>
+<text class="m" x="524" y="304">TermuxAdapter</text>
+<text class="s" x="524" y="324">Android in Termux</text>
+<text class="s" x="524" y="341">pkg-installed toolchains,</text>
+<text class="s" x="524" y="358">wake lock</text>
+</svg><figcaption>Figure 4 – Three hosts, one unchanged core, one runtime adapter per platform.</figcaption></figure>
 <div class="table-wrap"><table><thead><tr><th>Adapter</th><th>Used for</th><th>Programs it may start</th></tr></thead><tbody><tr><td><code>DesktopAdapter</code></td><td>Windows, macOS, Linux desktops; <code>server</code> variant without window and tray</td><td>Any program from <code>PATH</code> or the project</td></tr><tr><td><code>AndroidAdapter</code></td><td>The OpenShell Android app</td><td>System tools (<code>/system/bin</code>) and programs bundled with the app (<code>node</code> → <code>libnode.so</code>)</td></tr><tr><td><code>TermuxAdapter</code></td><td>Android inside Termux</td><td>Everything installed with <code>pkg install</code>; holds a Termux wake lock</td></tr></tbody></table></div>
 <p>Capabilities are reported in <code>/v1/status</code>, <code>/v1/health</code> and the <code>app_info</code> agent tool, so an agent knows what is
 possible before it tries:</p>
@@ -346,6 +604,64 @@ and is not in the Play Store.</li></ul>
 <h3 id="64-building-on-the-phone-with-ai">6.4 Building on the phone with AI<a class="anchor" href="#64-building-on-the-phone-with-ai" aria-label="Link to this section">#</a></h3>
 <p>Together, Termux support, the agent layer and portable bundles make the phone a place to <em>build</em> software, not only
 to run it:</p>
+<figure class="figure"><svg xmlns="http://www.w3.org/2000/svg" id="wp-phone" viewBox="0 0 760 300" role="img" aria-labelledby="wp-phone-title wp-phone-desc">
+<title id="wp-phone-title">Building on the phone</title><desc id="wp-phone-desc">In Termux an app is created, run, developed by a coding agent and bundled; the bundle runs unchanged on every other host.</desc>
+<style>
+#wp-phone text { font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif; fill: #1d211f; }
+#wp-phone .t { font-size: 15px; font-weight: 600; }
+#wp-phone .tl { font-size: 17px; font-weight: 600; }
+#wp-phone .s { font-size: 12.5px; fill: #5d635f; }
+#wp-phone .m { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 11.5px; fill: #1d211f; }
+#wp-phone .ms { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 10.5px; fill: #5d635f; }
+#wp-phone .lab { font-size: 12px; fill: #5d635f; font-style: italic; }
+#wp-phone .w { fill: #ffffff; }
+#wp-phone .box { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-phone .opt { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+#wp-phone .core { fill: #e4efe7; stroke: #1f6b45; stroke-width: 1.4; }
+#wp-phone .soft { fill: #f2f7f3; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-phone .agent { fill: #e6eef6; stroke: #2c5d8a; stroke-width: 1.3; }
+#wp-phone .bad { fill: #f8e9e7; stroke: #a3342f; stroke-width: 1.3; }
+#wp-phone .dark { fill: #1d211f; }
+#wp-phone .ar { fill: none; stroke: #5d635f; stroke-width: 1.4; }
+#wp-phone .arg { fill: none; stroke: #1f6b45; stroke-width: 1.6; }
+#wp-phone .arb { fill: none; stroke: #2c5d8a; stroke-width: 1.6; }
+#wp-phone .arr { fill: none; stroke: #a3342f; stroke-width: 1.4; stroke-dasharray: 4 3; }
+#wp-phone .dot { fill: none; stroke: #5d635f; stroke-width: 1.2; stroke-dasharray: 2 3; }
+</style>
+<defs><marker id="wp-phone-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d635f"/></marker><marker id="wp-phone-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6b45"/></marker><marker id="wp-phone-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c5d8a"/></marker><marker id="wp-phone-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3342f"/></marker></defs>
+<rect class="core" x="20" y="12" width="270" height="276" rx="26"/>
+<rect class="dark" x="125" y="22" width="60" height="6" rx="3"/>
+<text class="tl" x="155" y="52" text-anchor="middle">Phone · Termux</text>
+<rect class="w" x="36" y="70" width="238" height="44" rx="8"/>
+<text class="m" x="48" y="89">openshell create notes</text>
+<text class="s" x="48" y="105">frontend, backend, database</text>
+<rect class="w" x="36" y="122" width="238" height="44" rx="8"/>
+<text class="m" x="48" y="141">openshell dev</text>
+<text class="s" x="48" y="157">dev server, watching, browser</text>
+<rect class="w" x="36" y="174" width="238" height="44" rx="8"/>
+<text class="m" x="48" y="193">coding agent</text>
+<text class="s" x="48" y="209">openshell mcp, 32 tools</text>
+<rect class="w" x="36" y="226" width="238" height="44" rx="8"/>
+<text class="m" x="48" y="245">openshell package</text>
+<text class="s" x="48" y="261">--target bundle</text>
+<path class="arg" d="M292,150 L336,150" marker-end="url(#wp-phone-g)"/>
+<rect class="box" x="338" y="122" width="128" height="56" rx="28"/>
+<text class="m" x="402" y="146" text-anchor="middle">notes.osapp</text>
+<text class="s" x="402" y="164" text-anchor="middle">portable bundle</text>
+<path class="ar" d="M468,150 C490,150 490,60 512,60" marker-end="url(#wp-phone-a)"/>
+<rect class="box" x="514" y="30" width="226" height="60" rx="10"/>
+<text class="t" x="528" y="54">Laptop or desktop</text>
+<text class="s" x="528" y="73">openshell install</text>
+<path class="ar" d="M468,150 C490,150 490,150 512,150" marker-end="url(#wp-phone-a)"/>
+<rect class="box" x="514" y="120" width="226" height="60" rx="10"/>
+<text class="t" x="528" y="144">Server</text>
+<text class="s" x="528" y="163">headless, remote gateway</text>
+<path class="ar" d="M468,150 C490,150 490,240 512,240" marker-end="url(#wp-phone-a)"/>
+<rect class="opt" x="514" y="210" width="226" height="60" rx="10"/>
+<text class="t" x="528" y="234">Android app</text>
+<text class="s" x="528" y="253">open or share the bundle</text>
+<text class="s" x="740" y="296" text-anchor="end">dashed: not yet verified on a device</text>
+</svg><figcaption>Figure 5 – An app built on the phone runs unchanged on every other OpenShell host.</figcaption></figure>
 <div class="codeblock" data-lang="bash"><pre><code>openshell create notes --with frontend,backend,database   <span class="tc"># on the phone, in Termux</span>
 cd notes &amp;&amp; openshell dev                                <span class="tc"># dev server, file watching, agents – as on a desktop</span>
 openshell mcp --project .                                <span class="tc"># developer profile for a coding agent running on the phone</span>
@@ -429,7 +745,73 @@ snapshot instead of pixels:</p>
 stable while an element exists, the bridge works with any framework and in a normal browser, and password values are
 never included in snapshots. A screenshot fallback for canvas-heavy interfaces is planned.</p>
 <h3 id="97-permissions-approvals-and-audit">9.7 Permissions, approvals and audit<a class="anchor" href="#97-permissions-approvals-and-audit" aria-label="Link to this section">#</a></h3>
-<div class="table-wrap"><table><thead><tr><th>Scope</th><th>Allows</th><th>Development</th><th>Production</th></tr></thead><tbody><tr><td><code>read</code></td><td>State, logs, configuration, capability list</td><td>✅</td><td>✅</td></tr><tr><td><code>ui</code></td><td>UI automation, window control, notifications</td><td>✅</td><td>✅</td></tr><tr><td><code>actions</code></td><td>Capabilities that change data</td><td>✅</td><td>✅</td></tr><tr><td><code>services</code></td><td>Start, stop, restart services</td><td>✅</td><td>–</td></tr><tr><td><code>files</code></td><td>Read project files</td><td>✅</td><td>–</td></tr><tr><td><code>code</code></td><td>Write project files</td><td>✅</td><td>–</td></tr><tr><td><code>system</code></td><td>Declared tasks, JavaScript evaluation</td><td>–</td><td>–</td></tr></tbody></table></div>
+<figure class="figure"><svg xmlns="http://www.w3.org/2000/svg" id="wp-call" viewBox="0 0 760 300" role="img" aria-labelledby="wp-call-title wp-call-desc">
+<title id="wp-call-title">Path of an agent tool call</title><desc id="wp-call-desc">Every call passes transport and token, the permission policy and, for listed scopes, a human approval before the tool runs; every outcome is audited.</desc>
+<style>
+#wp-call text { font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif; fill: #1d211f; }
+#wp-call .t { font-size: 15px; font-weight: 600; }
+#wp-call .tl { font-size: 17px; font-weight: 600; }
+#wp-call .s { font-size: 12.5px; fill: #5d635f; }
+#wp-call .m { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 11.5px; fill: #1d211f; }
+#wp-call .ms { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 10.5px; fill: #5d635f; }
+#wp-call .lab { font-size: 12px; fill: #5d635f; font-style: italic; }
+#wp-call .w { fill: #ffffff; }
+#wp-call .box { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-call .opt { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+#wp-call .core { fill: #e4efe7; stroke: #1f6b45; stroke-width: 1.4; }
+#wp-call .soft { fill: #f2f7f3; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-call .agent { fill: #e6eef6; stroke: #2c5d8a; stroke-width: 1.3; }
+#wp-call .bad { fill: #f8e9e7; stroke: #a3342f; stroke-width: 1.3; }
+#wp-call .dark { fill: #1d211f; }
+#wp-call .ar { fill: none; stroke: #5d635f; stroke-width: 1.4; }
+#wp-call .arg { fill: none; stroke: #1f6b45; stroke-width: 1.6; }
+#wp-call .arb { fill: none; stroke: #2c5d8a; stroke-width: 1.6; }
+#wp-call .arr { fill: none; stroke: #a3342f; stroke-width: 1.4; stroke-dasharray: 4 3; }
+#wp-call .dot { fill: none; stroke: #5d635f; stroke-width: 1.2; stroke-dasharray: 2 3; }
+</style>
+<defs><marker id="wp-call-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d635f"/></marker><marker id="wp-call-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6b45"/></marker><marker id="wp-call-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c5d8a"/></marker><marker id="wp-call-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3342f"/></marker></defs>
+<rect class="agent" x="20" y="40" width="132" height="92" rx="10"/>
+<text class="t" x="34" y="64">Agent</text>
+<text class="s" x="34" y="83">MCP client or</text>
+<text class="s" x="34" y="100">HTTP/JSON caller</text>
+<path class="arb" d="M154,86 L165,86" marker-end="url(#wp-call-b)"/>
+<rect class="box" x="167" y="40" width="132" height="92" rx="10"/>
+<text class="t" x="181" y="64">Transport</text>
+<text class="s" x="181" y="83">stdio or HTTP,</text>
+<text class="s" x="181" y="100">bearer token</text>
+<path class="ar" d="M301,86 L312,86" marker-end="url(#wp-call-a)"/>
+<rect class="box" x="314" y="40" width="132" height="92" rx="10"/>
+<text class="t" x="328" y="64">Policy</text>
+<text class="s" x="328" y="83">one scope per</text>
+<text class="s" x="328" y="100">tool, per mode</text>
+<path class="ar" d="M448,86 L459,86" marker-end="url(#wp-call-a)"/>
+<rect class="box" x="461" y="40" width="132" height="92" rx="10"/>
+<text class="t" x="475" y="64">Approval</text>
+<text class="s" x="475" y="83">only for scopes</text>
+<text class="s" x="475" y="100">you list</text>
+<path class="ar" d="M595,86 L606,86" marker-end="url(#wp-call-a)"/>
+<rect class="core" x="608" y="40" width="132" height="92" rx="10"/>
+<text class="t" x="622" y="64">Tool</text>
+<text class="s" x="622" y="83">runtime, UI,</text>
+<text class="s" x="622" y="100">capability, files</text>
+<path class="arr" d="M380,132 L380,170" marker-end="url(#wp-call-r)"/>
+<text class="lab" x="388" y="158">denied</text>
+<path class="arr" d="M527,132 L527,170" marker-end="url(#wp-call-r)"/>
+<text class="lab" x="535" y="158">denied or timed out</text>
+<path class="arg" d="M674,36 C674,8 86,8 86,36" marker-end="url(#wp-call-g)"/>
+<text class="lab" x="380" y="22" text-anchor="middle">result</text>
+<rect class="w" x="20" y="176" width="720" height="48" rx="10"/>
+<rect x="20" y="176" width="720" height="48" rx="10" fill="none" stroke="#1d211f" stroke-width="1.2"/>
+<text class="t" x="40" y="198">Audit log</text>
+<text class="s" x="40" y="215">.openshell/audit.jsonl – agent, channel, tool, scope, arguments, outcome, duration</text>
+<path class="dot" d="M233,172 L233,176"/>
+<path class="dot" d="M380,172 L380,176"/>
+<path class="dot" d="M527,172 L527,176"/>
+<path class="dot" d="M674,172 L674,176"/>
+<text class="s" x="380" y="262" text-anchor="middle">Default grants – development: read, ui, actions, services, files, code · production: read, ui, actions</text>
+<text class="s" x="380" y="282" text-anchor="middle">system (tasks, JavaScript) needs a grant and, by default, a human approval</text>
+</svg><figcaption>Figure 6 – Every agent call passes the policy and, for listed scopes, a human approval; every outcome is audited.</figcaption></figure>
+<div class="table-wrap"><table><thead><tr><th>Scope</th><th>Allows</th><th>Development</th><th>Production</th></tr></thead><tbody><tr><td><code>read</code></td><td>State, logs, configuration, capability list</td><td>Yes</td><td>Yes</td></tr><tr><td><code>ui</code></td><td>UI automation, window control, notifications</td><td>Yes</td><td>Yes</td></tr><tr><td><code>actions</code></td><td>Capabilities that change data</td><td>Yes</td><td>Yes</td></tr><tr><td><code>services</code></td><td>Start, stop, restart services</td><td>Yes</td><td>No</td></tr><tr><td><code>files</code></td><td>Read project files</td><td>Yes</td><td>No</td></tr><tr><td><code>code</code></td><td>Write project files</td><td>Yes</td><td>No</td></tr><tr><td><code>system</code></td><td>Declared tasks, JavaScript evaluation</td><td>No</td><td>No</td></tr></tbody></table></div>
 <ul><li><strong>Policy</strong>: <code>agents.permissions</code> grants scopes, as one list or per mode. Production grants less than development.</li><li><strong>Approvals</strong>: scopes in <code>agents.approval_required</code> (default <code>["system"]</code>) need a human decision – a dialog in the
 desktop app, a printed request in headless mode, <code>openshell approve</code> / <code>deny</code> or the API. Unanswered requests are
 denied after <code>approval_timeout_ms</code> (default 2 minutes).</li><li><strong>Audit</strong>: every call – allowed, denied, rejected or failed – is appended to <code>.openshell/audit.jsonl</code> with agent,
@@ -466,6 +848,71 @@ browser opening a site the phone serves, a desktop tool using a database on a se
 listener</strong> (default port 7420) with only three endpoints: <code>GET /v1/health</code>, <code>GET /v1/remote/info</code> and
 <code>POST /mcp/app</code>. It exposes the app profile – never developer tools, files, logs or the admin API – and the local control
 API is never reachable from other devices.</p>
+<figure class="figure"><svg xmlns="http://www.w3.org/2000/svg" id="wp-remote" viewBox="0 0 760 330" role="img" aria-labelledby="wp-remote-title wp-remote-desc">
+<title id="wp-remote-title">Remote access</title><desc id="wp-remote-desc">Other devices reach only the gateway and explicitly exposed services, through allowlist, rate limit, TLS and device tokens; the control API stays on loopback.</desc>
+<style>
+#wp-remote text { font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif; fill: #1d211f; }
+#wp-remote .t { font-size: 15px; font-weight: 600; }
+#wp-remote .tl { font-size: 17px; font-weight: 600; }
+#wp-remote .s { font-size: 12.5px; fill: #5d635f; }
+#wp-remote .m { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 11.5px; fill: #1d211f; }
+#wp-remote .ms { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 10.5px; fill: #5d635f; }
+#wp-remote .lab { font-size: 12px; fill: #5d635f; font-style: italic; }
+#wp-remote .w { fill: #ffffff; }
+#wp-remote .box { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-remote .opt { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+#wp-remote .core { fill: #e4efe7; stroke: #1f6b45; stroke-width: 1.4; }
+#wp-remote .soft { fill: #f2f7f3; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-remote .agent { fill: #e6eef6; stroke: #2c5d8a; stroke-width: 1.3; }
+#wp-remote .bad { fill: #f8e9e7; stroke: #a3342f; stroke-width: 1.3; }
+#wp-remote .dark { fill: #1d211f; }
+#wp-remote .ar { fill: none; stroke: #5d635f; stroke-width: 1.4; }
+#wp-remote .arg { fill: none; stroke: #1f6b45; stroke-width: 1.6; }
+#wp-remote .arb { fill: none; stroke: #2c5d8a; stroke-width: 1.6; }
+#wp-remote .arr { fill: none; stroke: #a3342f; stroke-width: 1.4; stroke-dasharray: 4 3; }
+#wp-remote .dot { fill: none; stroke: #5d635f; stroke-width: 1.2; stroke-dasharray: 2 3; }
+</style>
+<defs><marker id="wp-remote-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d635f"/></marker><marker id="wp-remote-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6b45"/></marker><marker id="wp-remote-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c5d8a"/></marker><marker id="wp-remote-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3342f"/></marker></defs>
+<rect class="box" x="20" y="30" width="170" height="62" rx="10"/>
+<text class="t" x="34" y="54">Laptop agent</text>
+<text class="s" x="34" y="73">MCP, device token</text>
+<path class="ar" d="M192,61 L226,61" marker-end="url(#wp-remote-a)"/>
+<rect class="box" x="20" y="126" width="170" height="62" rx="10"/>
+<text class="t" x="34" y="150">Browser</text>
+<text class="s" x="34" y="169">website, token login</text>
+<path class="ar" d="M192,157 L226,157" marker-end="url(#wp-remote-a)"/>
+<rect class="box" x="20" y="222" width="170" height="62" rx="10"/>
+<text class="t" x="34" y="246">Desktop tool</text>
+<text class="s" x="34" y="265">PostgreSQL over TCP</text>
+<path class="ar" d="M192,253 L226,253" marker-end="url(#wp-remote-a)"/>
+<rect class="w" x="228" y="20" width="136" height="290" rx="12"/>
+<rect x="228" y="20" width="136" height="290" rx="12" fill="none" stroke="#1d211f" stroke-width="1.2"/>
+<text class="t" x="296" y="46" text-anchor="middle">Security layers</text>
+<text class="s" x="296" y="76" text-anchor="middle">off by default</text>
+<text class="s" x="296" y="101" text-anchor="middle">bind address</text>
+<text class="s" x="296" y="126" text-anchor="middle">IP / CIDR allowlist</text>
+<text class="s" x="296" y="151" text-anchor="middle">rate limit, lockout</text>
+<text class="s" x="296" y="176" text-anchor="middle">TLS, pinned cert</text>
+<text class="s" x="296" y="201" text-anchor="middle">device token,</text>
+<text class="s" x="296" y="226" text-anchor="middle">own scopes</text>
+<text class="s" x="296" y="251" text-anchor="middle">no browser Origin</text>
+<text class="s" x="296" y="276" text-anchor="middle">audit with device</text>
+<path class="arg" d="M366,90 L414,90" marker-end="url(#wp-remote-g)"/>
+<path class="arg" d="M366,190 L414,190" marker-end="url(#wp-remote-g)"/>
+<rect class="soft" x="416" y="16" width="324" height="300" rx="14"/>
+<text class="t" x="432" y="40">Device hosting the app</text>
+<rect class="core" x="432" y="54" width="292" height="74" rx="10"/>
+<text class="t" x="446" y="78">Gateway :7420</text>
+<text class="s" x="446" y="97">GET /v1/health · GET /v1/remote/info</text>
+<text class="s" x="446" y="114">POST /mcp/app – app profile only</text>
+<rect class="box" x="432" y="146" width="292" height="74" rx="10"/>
+<text class="t" x="446" y="170">Exposed services (opt-in)</text>
+<text class="s" x="446" y="189">http: token login, TLS</text>
+<text class="s" x="446" y="206">tcp: address allowlist only</text>
+<rect class="bad" x="432" y="238" width="292" height="62" rx="10"/>
+<text class="t" x="446" y="262">Control API, 127.0.0.1 only</text>
+<text class="s" x="446" y="282">never reachable from other devices</text>
+</svg><figcaption>Figure 7 – What other devices can reach, and the layers in between.</figcaption></figure>
 <p>Optionally, individual services can be <strong>exposed</strong> on their own ports: <code>http</code> (websites and APIs, forwarded
 unchanged including WebSockets and uploads, with token login by header, <code>HttpOnly</code> cookie or a one-time
 <code>?openshell_token=</code>) or raw <code>tcp</code> (PostgreSQL, Redis, MQTT, …, protected by the address allowlist).</p>
@@ -525,11 +972,97 @@ profiles on macOS) are on the roadmap. Vulnerabilities are reported privately th
 in the project is <em>no optimisation without a number</em>: <code>scripts/bench.py</code> measures from the operating system's view,
 and the CI job <code>bench</code> fails on regressions and absolute budgets on Windows, macOS and Linux.</p>
 <p>Measured on Windows 11 with <code>examples/todo-app</code> (<code>openshell dev --headless</code>, Python backend), median of three runs:</p>
+<figure class="figure"><svg xmlns="http://www.w3.org/2000/svg" id="wp-perf" viewBox="0 0 760 372" role="img" aria-labelledby="wp-perf-title wp-perf-desc">
+<title id="wp-perf-title">Shell footprint, 0.2.1 compared with 0.3.0</title><desc id="wp-perf-desc">Six measurements on Windows 11 with examples/todo-app; lower is better in every panel.</desc>
+<style>
+#wp-perf text { font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif; fill: #1d211f; }
+#wp-perf .t { font-size: 15px; font-weight: 600; }
+#wp-perf .tl { font-size: 17px; font-weight: 600; }
+#wp-perf .s { font-size: 12.5px; fill: #5d635f; }
+#wp-perf .m { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 11.5px; fill: #1d211f; }
+#wp-perf .ms { font-family: 'Geist Mono', 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 10.5px; fill: #5d635f; }
+#wp-perf .lab { font-size: 12px; fill: #5d635f; font-style: italic; }
+#wp-perf .w { fill: #ffffff; }
+#wp-perf .box { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-perf .opt { fill: #ffffff; stroke: #c3cac5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+#wp-perf .core { fill: #e4efe7; stroke: #1f6b45; stroke-width: 1.4; }
+#wp-perf .soft { fill: #f2f7f3; stroke: #c3cac5; stroke-width: 1.2; }
+#wp-perf .agent { fill: #e6eef6; stroke: #2c5d8a; stroke-width: 1.3; }
+#wp-perf .bad { fill: #f8e9e7; stroke: #a3342f; stroke-width: 1.3; }
+#wp-perf .dark { fill: #1d211f; }
+#wp-perf .ar { fill: none; stroke: #5d635f; stroke-width: 1.4; }
+#wp-perf .arg { fill: none; stroke: #1f6b45; stroke-width: 1.6; }
+#wp-perf .arb { fill: none; stroke: #2c5d8a; stroke-width: 1.6; }
+#wp-perf .arr { fill: none; stroke: #a3342f; stroke-width: 1.4; stroke-dasharray: 4 3; }
+#wp-perf .dot { fill: none; stroke: #5d635f; stroke-width: 1.2; stroke-dasharray: 2 3; }
+</style>
+<defs><marker id="wp-perf-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d635f"/></marker><marker id="wp-perf-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6b45"/></marker><marker id="wp-perf-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c5d8a"/></marker><marker id="wp-perf-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3342f"/></marker></defs>
+<rect x="20" y="14" width="12" height="12" rx="2" fill="#2a78d6"/>
+<text class="s" x="38" y="25">0.2.1</text>
+<rect x="92" y="14" width="12" height="12" rx="2" fill="#eb6834"/>
+<text class="s" x="110" y="25">0.3.0</text>
+<text class="s" x="740" y="25" text-anchor="end">lower is better in every panel · own scale per panel</text>
+<text class="t" x="20" y="60">Idle CPU, nobody watching</text>
+<text class="s" x="370" y="60" text-anchor="end">% of one core</text>
+<path d="M62,74 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>Idle CPU, nobody watching – 0.2.1: 1.02 %</title></path>
+<text class="s" x="20" y="88">0.2.1</text>
+<text class="m" x="289.311475409836" y="88">1.02 %</text>
+<path d="M62,96 h45.9 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-45.9 z" fill="#eb6834"><title>Idle CPU, nobody watching – 0.3.0: 0.23 %</title></path>
+<text class="s" x="20" y="110">0.3.0</text>
+<text class="m" x="117.90356798457088" y="110">0.23 %</text>
+<path class="ar" d="M62,70 L62,122"/>
+<text class="t" x="390" y="60">Idle CPU, status polled every 2 s</text>
+<text class="s" x="740" y="60" text-anchor="end">% of one core</text>
+<path d="M432,74 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>Idle CPU, status polled every 2 s – 0.2.1: 0.78 %</title></path>
+<text class="s" x="390" y="88">0.2.1</text>
+<text class="m" x="659.311475409836" y="88">0.78 %</text>
+<path d="M432,96 h152.1 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-152.1 z" fill="#eb6834"><title>Idle CPU, status polled every 2 s – 0.3.0: 0.55 %</title></path>
+<text class="s" x="390" y="110">0.3.0</text>
+<text class="m" x="594.0529634300126" y="110">0.55 %</text>
+<path class="ar" d="M432,70 L432,122"/>
+<text class="t" x="20" y="168">Threads of the shell process</text>
+<text class="s" x="370" y="168" text-anchor="end">count</text>
+<path d="M62,182 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>Threads of the shell process – 0.2.1: 32</title></path>
+<text class="s" x="20" y="196">0.2.1</text>
+<text class="m" x="289.3114754098361" y="196">32</text>
+<path d="M62,204 h92.8 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-92.8 z" fill="#eb6834"><title>Threads of the shell process – 0.3.0: 14</title></path>
+<text class="s" x="20" y="218">0.3.0</text>
+<text class="m" x="164.8237704918033" y="218">14</text>
+<path class="ar" d="M62,178 L62,230"/>
+<text class="t" x="390" y="168">Shell memory, resident</text>
+<text class="s" x="740" y="168" text-anchor="end">MB</text>
+<path d="M432,182 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>Shell memory, resident – 0.2.1: 16.0 MB</title></path>
+<text class="s" x="390" y="196">0.2.1</text>
+<text class="m" x="659.311475409836" y="196">16.0 MB</text>
+<path d="M432,204 h207.6 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-207.6 z" fill="#eb6834"><title>Shell memory, resident – 0.3.0: 15.3 MB</title></path>
+<text class="s" x="390" y="218">0.3.0</text>
+<text class="m" x="649.6290983606557" y="218">15.3 MB</text>
+<path class="ar" d="M432,178 L432,230"/>
+<text class="t" x="20" y="276">Start until all services run</text>
+<text class="s" x="370" y="276" text-anchor="end">ms</text>
+<path d="M62,290 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>Start until all services run – 0.2.1: 472 ms</title></path>
+<text class="s" x="20" y="304">0.2.1</text>
+<text class="m" x="289.311475409836" y="304">472 ms</text>
+<path d="M62,312 h212.2 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-212.2 z" fill="#eb6834"><title>Start until all services run – 0.3.0: 461 ms</title></path>
+<text class="s" x="20" y="326">0.3.0</text>
+<text class="m" x="284.15379272020004" y="326">461 ms</text>
+<path class="ar" d="M62,286 L62,338"/>
+<text class="t" x="390" y="276">openshell binary</text>
+<text class="s" x="740" y="276" text-anchor="end">MB</text>
+<path d="M432,290 h217.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-217.3 z" fill="#2a78d6"><title>openshell binary – 0.2.1: 33.4 MB</title></path>
+<text class="s" x="390" y="304">0.2.1</text>
+<text class="m" x="659.311475409836" y="304">33.4 MB</text>
+<path d="M432,312 h186.2 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-186.2 z" fill="#eb6834"><title>openshell binary – 0.3.0: 28.7 MB</title></path>
+<text class="s" x="390" y="326">0.3.0</text>
+<text class="m" x="628.1688426425837" y="326">28.7 MB</text>
+<path class="ar" d="M432,286 L432,338"/>
+<text class="s" x="20" y="364">Median of three runs, measured from the operating system (scripts/bench.py).</text>
+</svg><figcaption>Figure 8 – The shell's own footprint in 0.2.1 and 0.3.0. The table below has the exact values.</figcaption></figure>
 <div class="table-wrap"><table><thead><tr><th>Metric</th><th>0.2.1</th><th>0.3.0</th></tr></thead><tbody><tr><td>Start until all services are <code>running</code></td><td>472 ms</td><td>461 ms</td></tr><tr><td>Shell memory (resident, without the app's services)</td><td>16.0 MB</td><td>15.3 MB</td></tr><tr><td>Idle CPU, nobody watching</td><td>1.02 % of one core</td><td><strong>0.23 %</strong></td></tr><tr><td>Idle CPU, status polled every 2 s</td><td>0.78 %</td><td>0.55 %</td></tr><tr><td>Threads of the shell process</td><td>32</td><td><strong>14</strong></td></tr><tr><td><code>openshell</code> binary</td><td>33.4 MB</td><td><strong>28.7 MB</strong></td></tr></tbody></table></div>
 <p>The gains in 0.3.0 come from the adaptive metrics sampler (section 5.5), at most four Tokio worker threads for the CLI
 and the headless shell (<code>OPENSHELL_WORKER_THREADS</code> overrides it) and release builds with fat LTO and one codegen unit.</p>
 <h2 id="16-comparison">16. Comparison<a class="anchor" href="#16-comparison" aria-label="Link to this section">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th></th><th>Tauri</th><th>Electron</th><th>Docker Compose</th><th><strong>OpenShell</strong></th></tr></thead><tbody><tr><td>Native window</td><td>✅</td><td>✅</td><td>–</td><td>✅ (Tauri 2)</td></tr><tr><td>Backend in any language, supervised</td><td>–</td><td>–</td><td>✅</td><td>✅</td></tr><tr><td>Health checks, restarts, dependency order</td><td>–</td><td>–</td><td>✅</td><td>✅</td></tr><tr><td>Runs without daemon or VM</td><td>✅</td><td>✅</td><td>–</td><td>✅</td></tr><tr><td>End-user installers per OS</td><td>✅</td><td>✅</td><td>–</td><td>✅ (no per-app compilation)</td></tr><tr><td>Ships interpreters with the app</td><td>–</td><td>Node.js only</td><td>via images</td><td>✅ Python, Node.js, JRE, pinned</td></tr><tr><td>Isolation</td><td>–</td><td>–</td><td>✅</td><td>resource limits; isolation levels planned</td></tr><tr><td>Agent interface with permissions</td><td>–</td><td>–</td><td>–</td><td>✅ (opt-in)</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th></th><th>Tauri</th><th>Electron</th><th>Docker Compose</th><th><strong>OpenShell</strong></th></tr></thead><tbody><tr><td>Native window</td><td>Yes</td><td>Yes</td><td>No</td><td>Yes (Tauri 2)</td></tr><tr><td>Backend in any language, supervised</td><td>No</td><td>No</td><td>Yes</td><td>Yes</td></tr><tr><td>Health checks, restarts, dependency order</td><td>No</td><td>No</td><td>Yes</td><td>Yes</td></tr><tr><td>Runs without daemon or VM</td><td>Yes</td><td>Yes</td><td>No</td><td>Yes</td></tr><tr><td>End-user installers per OS</td><td>Yes</td><td>Yes</td><td>No</td><td>Yes (no per-app compilation)</td></tr><tr><td>Ships interpreters with the app</td><td>No</td><td>Node.js only</td><td>via images</td><td>Yes: Python, Node.js, JRE, pinned</td></tr><tr><td>Isolation</td><td>No</td><td>No</td><td>Yes</td><td>resource limits; isolation levels planned</td></tr><tr><td>Agent interface with permissions</td><td>No</td><td>No</td><td>No</td><td>Yes (opt-in)</td></tr></tbody></table></div>
 <p>Use Tauri directly when the app is a frontend plus Rust. Use Electron when every copy needs the same Chromium and
 Node.js. Use containers to deploy server software on machines you control. OpenShell is for a web frontend plus a
 backend in another language that should become one installable application – <em>like Compose, but native processes on
