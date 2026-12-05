@@ -12,7 +12,9 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
+use tokio::process::Child;
 use tokio::sync::watch;
+use tokio::task::JoinHandle;
 
 type Ctrl = watch::Receiver<Control>;
 
@@ -239,7 +241,46 @@ pub(crate) fn process_env(rt: &Inner, slot: &Slot) -> BTreeMap<String, String> {
     env
 }
 
-fn pipe_logs(rt: &Inner, name: &str, stream: LogStream, reader: impl AsyncRead + Unpin + Send + 'static) {
+/// How long to wait, once a process has exited, for the rest of its output. A process that left
+/// children behind which still hold its stdout/stderr would otherwise delay the exit forever;
+/// their output keeps being logged in the background.
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// The tasks copying a child's stdout and stderr into the log store.
+struct Output(Vec<JoinHandle<()>>);
+
+impl Output {
+    fn capture(rt: &Inner, name: &str, child: &mut Child) -> Self {
+        let mut readers = Vec::new();
+        if let Some(out) = child.stdout.take() {
+            readers.push(pipe_logs(rt, name, LogStream::Stdout, out));
+        }
+        if let Some(err) = child.stderr.take() {
+            readers.push(pipe_logs(rt, name, LogStream::Stderr, err));
+        }
+        Self(readers)
+    }
+
+    /// Wait until everything the process printed is in the log store. Call this after the
+    /// process has exited and before reporting it: `wait()` can return before the reader
+    /// tasks have seen the last lines.
+    async fn drain(self) {
+        let all = async {
+            for reader in self.0 {
+                let _ = reader.await;
+            }
+        };
+        // on timeout the readers are detached, not cancelled
+        let _ = tokio::time::timeout(DRAIN_TIMEOUT, all).await;
+    }
+}
+
+fn pipe_logs(
+    rt: &Inner,
+    name: &str,
+    stream: LogStream,
+    reader: impl AsyncRead + Unpin + Send + 'static,
+) -> JoinHandle<()> {
     let logs = rt.logs.clone();
     let name = name.to_string();
     tokio::spawn(async move {
@@ -252,7 +293,7 @@ fn pipe_logs(rt: &Inner, name: &str, stream: LogStream, reader: impl AsyncRead +
                 Ok(_) => logs.push(&name, stream, String::from_utf8_lossy(&buf).into_owned()),
             }
         }
-    });
+    })
 }
 
 /// Run the build step. Ok(true) when done, Ok(false) when a stop was requested.
@@ -272,14 +313,10 @@ async fn run_build(rt: &Inner, slot: &Slot, build: &BuildDef, ctrl: &mut Ctrl) -
     if let Some(job) = &rt.job {
         job.assign(&child);
     }
-    if let Some(out) = child.stdout.take() {
-        pipe_logs(rt, name, LogStream::Stdout, out);
-    }
-    if let Some(err) = child.stderr.take() {
-        pipe_logs(rt, name, LogStream::Stderr, err);
-    }
+    let output = Output::capture(rt, name, &mut child);
     tokio::select! {
         status = child.wait() => {
+            output.drain().await;
             let status = status.map_err(|e| e.to_string())?;
             if status.success() {
                 rt.logs.system(name, format!("build finished in {:.1}s", started.elapsed().as_secs_f32()));
@@ -290,6 +327,7 @@ async fn run_build(rt: &Inner, slot: &Slot, build: &BuildDef, ctrl: &mut Ctrl) -
         }
         r = ctrl.changed() => {
             terminate(&mut child, slot.def.stop_timeout).await;
+            output.drain().await;
             if r.is_err() || !ctrl.borrow_and_update().run { Ok(false) } else { Err("interrupted by a restart".into()) }
         }
     }
@@ -313,14 +351,10 @@ async fn run_setup(rt: &Inner, slot: &Slot, setup: &SetupDef, ctrl: &mut Ctrl) -
     if let Some(job) = &rt.job {
         job.assign(&child);
     }
-    if let Some(out) = child.stdout.take() {
-        pipe_logs(rt, name, LogStream::Stdout, out);
-    }
-    if let Some(err) = child.stderr.take() {
-        pipe_logs(rt, name, LogStream::Stderr, err);
-    }
+    let output = Output::capture(rt, name, &mut child);
     tokio::select! {
         status = child.wait() => {
+            output.drain().await;
             let status = status.map_err(|e| e.to_string())?;
             if status.success() {
                 rt.logs.system(name, "setup finished");
@@ -331,6 +365,7 @@ async fn run_setup(rt: &Inner, slot: &Slot, setup: &SetupDef, ctrl: &mut Ctrl) -
         }
         r = ctrl.changed() => {
             terminate(&mut child, slot.def.stop_timeout).await;
+            output.drain().await;
             if r.is_err() || !ctrl.borrow_and_update().run { Ok(false) } else { Err("interrupted".into()) }
         }
     }
@@ -380,32 +415,26 @@ async fn run_process(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) -> Exit {
         s.pid = pid;
         s.started_at = Some(Utc::now());
     });
-    if let Some(out) = child.stdout.take() {
-        pipe_logs(rt, name, LogStream::Stdout, out);
-    }
-    if let Some(err) = child.stderr.take() {
-        pipe_logs(rt, name, LogStream::Stderr, err);
-    }
+    let output = Output::capture(rt, name, &mut child);
 
     let probe = &slot.def.probe;
     let started = Instant::now();
     let mut ready = false;
     let mut failures = 0u32;
-    loop {
+    let exit = loop {
         let delay = if ready { probe.interval } else { Duration::from_millis(250) };
         tokio::select! {
             status = child.wait() => {
                 let code = status.ok().and_then(|s| s.code());
                 slot.update(rt, |s| { s.pid = None; s.exit_code = code; });
-                rt.logs.system(name, format!("process exited (code {})", code.map(|c| c.to_string()).unwrap_or_else(|| "?".into())));
-                return Exit::Exited(code);
+                break Exit::Exited(code);
             }
             r = ctrl.changed() => {
                 let c = r.ok().map(|_| *ctrl.borrow_and_update());
                 slot.set_state(rt, ServiceState::Stopping);
                 terminate(&mut child, slot.def.stop_timeout).await;
                 slot.update(rt, |s| s.pid = None);
-                return match c { Some(c) if c.run => Exit::RestartRequested, _ => Exit::StopRequested };
+                break match c { Some(c) if c.run => Exit::RestartRequested, _ => Exit::StopRequested };
             }
             _ = slot.kill.notified() => {
                 // a stale wake-up from an earlier run carries no reason
@@ -414,14 +443,21 @@ async fn run_process(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) -> Exit {
                 slot.set_state(rt, ServiceState::Stopping);
                 terminate(&mut child, slot.def.stop_timeout).await;
                 slot.update(rt, |s| { s.pid = None; s.exit_code = None; });
-                return Exit::Killed(reason);
+                break Exit::Killed(reason);
             }
             _ = tokio::time::sleep(delay) => {
                 let result = health::check(&rt.http, &probe.probe, probe.timeout).await;
                 health_transition(rt, slot, result, &mut ready, &mut failures, started);
             }
         }
+    };
+    // everything the process printed goes before the exit in the log and the state change
+    output.drain().await;
+    if let Exit::Exited(code) = &exit {
+        let code = code.map(|c| c.to_string()).unwrap_or_else(|| "?".into());
+        rt.logs.system(name, format!("process exited (code {code})"));
     }
+    exit
 }
 
 /// Shared health bookkeeping for processes and external services.

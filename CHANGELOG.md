@@ -5,6 +5,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **Lost output of short-lived processes**: a service that printed a line and exited right away (e.g. `echo hello`
+  with `restart: false`) sometimes showed only `starting: …` and `process exited` in its log, mostly on Windows when
+  several services started at once. The supervisor reported the exit as soon as the process ended, before the tasks
+  reading its stdout and stderr had stored the last lines. It now waits until the output is drained (at most 2
+  seconds, for children that keep the pipes open) before it logs `process exited` and the service becomes `exited` or
+  `crashed`; setup and build steps do the same before `setup finished` / `build finished`.
+
 ## [0.3.0] - 2026-12-05
 
 ### Changed (breaking)
