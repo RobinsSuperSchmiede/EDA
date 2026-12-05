@@ -279,3 +279,112 @@ impl Drop for ProcessJob {
         }
     }
 }
+
+/// Resource limits enforced by the operating system for one run of a service: a Windows job
+/// object per service (nested in the shell's [`ProcessJob`]) with a CPU rate cap and an active
+/// process limit. Memory is measured by the metrics watchdog on every platform so that the
+/// limit means the same (resident memory of the tree) everywhere. `None` on other platforms
+/// and when no limit applies natively.
+pub struct LimitJob {
+    #[cfg(windows)]
+    handle: windows_sys::Win32::Foundation::HANDLE,
+}
+
+unsafe impl Send for LimitJob {}
+unsafe impl Sync for LimitJob {}
+
+impl LimitJob {
+    /// Whether the OS enforces any of these limits on this platform.
+    pub fn needed(limits: &openshell_config::LimitsConfig) -> bool {
+        cfg!(windows) && (limits.cpu_percent.is_some() || limits.processes.is_some())
+    }
+
+    pub fn new(limits: &openshell_config::LimitsConfig) -> Option<Self> {
+        #[cfg(windows)]
+        unsafe {
+            use windows_sys::Win32::System::JobObjects::*;
+            if limits.cpu_percent.is_none() && limits.processes.is_none() {
+                return None;
+            }
+            let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if handle.is_null() {
+                return None;
+            }
+            let job = Self { handle };
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if let Some(n) = limits.processes {
+                info.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+                info.BasicLimitInformation.ActiveProcessLimit = n;
+            }
+            let ok = SetInformationJobObject(
+                handle,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const _,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+            if ok == 0 {
+                return None;
+            }
+            if let Some(pct) = limits.cpu_percent {
+                let mut rate: JOBOBJECT_CPU_RATE_CONTROL_INFORMATION = std::mem::zeroed();
+                rate.ControlFlags = JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP;
+                rate.Anonymous.CpuRate = cpu_rate(pct, num_cpus());
+                let ok = SetInformationJobObject(
+                    handle,
+                    JobObjectCpuRateControlInformation,
+                    &rate as *const _ as *const _,
+                    std::mem::size_of::<JOBOBJECT_CPU_RATE_CONTROL_INFORMATION>() as u32,
+                );
+                if ok == 0 {
+                    return None;
+                }
+            }
+            Some(job)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = limits;
+            None
+        }
+    }
+
+    /// Put a freshly spawned child into the job. Returns `false` if the OS refused.
+    pub fn assign(&self, child: &Child) -> bool {
+        #[cfg(windows)]
+        unsafe {
+            match child.raw_handle() {
+                Some(h) => {
+                    windows_sys::Win32::System::JobObjects::AssignProcessToJobObject(self.handle, h as _) != 0
+                }
+                None => false,
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = child;
+            false
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for LimitJob {
+    fn drop(&mut self) {
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(self.handle);
+        }
+    }
+}
+
+/// Windows CPU rate: 1/100 percent of *all* processors. `percent_of_core` is relative to one core.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn cpu_rate(percent_of_core: u32, cpus: u32) -> u32 {
+    let cpus = cpus.max(1) as u64;
+    ((percent_of_core as u64 * 100) / cpus).clamp(1, 10_000) as u32
+}
+
+#[cfg(windows)]
+fn num_cpus() -> u32 {
+    std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1)
+}

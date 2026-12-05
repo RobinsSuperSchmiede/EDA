@@ -329,3 +329,24 @@ fn agents_are_opt_in() {
     assert!(on.agents.enabled);
     assert!(!validate(&on).iter().any(|i| i.path == "agents.enabled"));
 }
+
+#[test]
+fn limits_are_validated() {
+    let cfg = parse_json(
+        r#"{"app":{"name":"t"},"services":[
+            {"name":"a","command":"x","limits":{"memory_mb":4,"cpu_percent":0,"processes":0}},
+            {"name":"b","command":"x","limits":{"memory_mb":256,"cpu_percent":150,"processes":10}},
+            {"name":"c","external":true,"url":"http://127.0.0.1:1","limits":{"memory_mb":64}}]}"#,
+    )
+    .unwrap();
+    let issues = validate(&cfg);
+    let errors: Vec<&str> = issues.iter().filter(|i| i.is_error()).map(|i| i.path.as_str()).collect();
+    assert_eq!(
+        errors,
+        ["services[0].limits.memory_mb", "services[0].limits.cpu_percent", "services[0].limits.processes"],
+        "{issues:?}"
+    );
+    assert!(issues.iter().any(|i| !i.is_error() && i.path == "services[2].limits"), "{issues:?}");
+    assert!(parse_json(r#"{"app":{"name":"t"},"services":[{"name":"a","command":"x","limits":{"ram":1}}]}"#)
+        .is_err());
+}

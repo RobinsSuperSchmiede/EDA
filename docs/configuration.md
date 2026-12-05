@@ -91,9 +91,31 @@ overrides, then `dist`, then the development settings.
 | `background` | `keep` | Mobile platforms: `pause` stops the service while the app is in the background and starts it again afterwards |
 | `stop_timeout_ms` | `runtime.shutdown_timeout_ms` | Grace period before a forced kill (Unix; Windows terminates the tree immediately) |
 | `requires` | `{}` | Runtime versions the service needs, e.g. `{ "python": ">=3.10", "java": ">=17" }`. Known runtimes: `python`, `node`, `java`, `dotnet`, `go`, `rust`. Checked by `openshell doctor` (error) and when the app starts (warning in the service's log). The frontend has the same field for its dev server (`"requires": { "node": ">=18" }`) |
+| `limits` | – | Resource limits for the whole process tree: `{ "memory_mb", "cpu_percent", "processes" }`. See [Resource limits](#resource-limits) |
 
 Version requirements: `>=3.10`, `>3`, `<=21`, `<4`, `=3.12.1`, `3.12` (same as `=3.12`, matches 3.12.x),
 `^1.2` (`>=1.2 <2`), `~1.2` (`>=1.2 <1.3`), combined with commas: `">=3.10, <3.13"`.
+
+### Resource limits
+
+```json
+{ "name": "worker", "command": ["python", "worker.py"],
+  "limits": { "memory_mb": 512, "cpu_percent": 50, "processes": 8 } }
+```
+
+| Limit | Meaning | Windows | macOS, Linux, Android |
+|---|---|---|---|
+| `memory_mb` | Resident memory of the whole tree (as in `openshell status`) | watchdog | watchdog |
+| `cpu_percent` | Percent of one core (`50` = half a core, `200` = two cores) | hard (job object CPU rate) | not supported – a warning is logged |
+| `processes` | Number of processes in the tree (protects against fork loops) | hard (job object) | watchdog |
+
+*Hard* limits are enforced by the operating system: a process that wants more CPU is throttled, a process that
+would exceed the process count cannot start. The *watchdog* measures the tree every 2 seconds and stops a service
+that is over its limit; the service is then restarted according to `restart` (crash-loop protection with
+`max_restarts` applies) and `last_error` says which limit was exceeded. A process that allocates very fast can
+briefly go past `memory_mb` before the next measurement stops it. What the current platform does is reported
+in `platform.limits` of `/v1/status` (`hard`, `watchdog` or `none` per limit). Note that on Windows a shell string
+command runs through `cmd.exe`, which counts as one process.
 
 Every process also receives `OPENSHELL=1`, `OPENSHELL_MODE`, `OPENSHELL_SERVICE`, `OPENSHELL_PROJECT_ROOT`,
 `OPENSHELL_CONTROL_URL`, `OPENSHELL_DATA_DIR` (writable per-app data directory – per user for installed apps; store
@@ -194,6 +216,32 @@ folders are put in front of `PATH` for every service, setup and build step, func
 or `npm install` use the bundled copy. `openshell package` ships the folder with the app. A runtime is built for one
 operating system: build installers on each system (the release workflow runs `openshell runtime install` there).
 Downloaded runtimes do not belong in git; `runtime add` adds the folder to `.gitignore`.
+
+### `openshell.lock`
+
+`openshell runtime install` pins every runtime in `openshell.lock` next to `openshell.json`: the exact version and,
+per operating system and architecture, the download URL and SHA-256. Commit it. Later installs on other machines,
+in CI and in the release workflow then download exactly these files, so every build ships the same runtime.
+
+```json
+{
+  "version": 1,
+  "runtimes": {
+    "python": {
+      "version": "3.12.7",
+      "files": {
+        "windows-x86_64": { "url": "https://github.com/…/cpython-3.12.7+…-install_only.tar.gz", "sha256": "…" }
+      }
+    }
+  }
+}
+```
+
+* A system that is not pinned yet resolves the pinned *version* and adds its file.
+* Changing the version in `runtimes` so that the pin no longer matches re-resolves and re-pins.
+* `openshell runtime install --update` ignores the pins and takes the newest matching version.
+* `openshell runtime install --locked` installs only what is pinned and fails otherwise (use it in CI).
+* `openshell doctor` warns when a runtime is not pinned or the installed one differs from the pin.
 
 ## `capabilities[]`
 

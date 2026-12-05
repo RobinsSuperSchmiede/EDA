@@ -382,3 +382,122 @@ async fn background_pauses_and_foreground_resumes() {
     rt.wait_ready("sync", Duration::from_secs(10)).await.unwrap();
     rt.shutdown().await;
 }
+
+#[tokio::test]
+async fn limit_violation_stops_and_restarts_the_service() {
+    let (_d, p) = project(&format!(
+        r#"{{"app":{{"name":"t"}},"services":[
+            {{"name":"w","command":"{}","restart":"on-failure","limits":{{"memory_mb":64}}}},
+            {{"name":"once","command":"{}","restart":false,"limits":{{"processes":50}}}}]}}"#,
+        sleep_cmd(),
+        sleep_cmd()
+    ));
+    let rt = Runtime::new(&p, Mode::Development).unwrap();
+    rt.start_all();
+    wait_state(&rt, "w", ServiceState::Running, 10).await;
+    wait_state(&rt, "once", ServiceState::Running, 10).await;
+
+    // what the watchdog does when a tree is over its limit
+    let kill = |name: &str, reason: &str| {
+        let slot = rt.inner.slot(name).unwrap();
+        *slot.kill_reason.lock().unwrap() = Some(reason.to_string());
+        slot.kill.notify_one();
+    };
+    kill("w", "memory limit exceeded (80 MB > 64 MB)");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while rt.service_status("w").unwrap().restarts < 1 {
+        assert!(Instant::now() < deadline, "not restarted: {:?}", rt.service_status("w"));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    wait_state(&rt, "w", ServiceState::Running, 15).await;
+    let lines = rt.logs().query(&LogQuery { service: Some("w".into()), ..Default::default() });
+    assert!(lines.iter().any(|l| l.text.contains("memory limit exceeded")), "{lines:?}");
+
+    // without restart the service ends as crashed, with the reason as error
+    kill("once", "process limit exceeded (51 > 50)");
+    let st = wait_state(&rt, "once", ServiceState::Crashed, 15).await;
+    assert_eq!(st.last_error.as_deref(), Some("process limit exceeded (51 > 50)"));
+
+    // a wake-up without a reason (left over from an earlier run) does nothing
+    rt.inner.slot("w").unwrap().kill.notify_one();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(rt.service_status("w").unwrap().state, ServiceState::Running);
+    rt.shutdown().await;
+}
+
+#[test]
+fn watchdog_checks_only_watchdog_limits() {
+    use crate::platform::{Enforcement, LimitSupport};
+    let limits =
+        openshell_config::LimitsConfig { memory_mb: Some(100), cpu_percent: Some(50), processes: Some(3) };
+    let m = Metrics { cpu_percent: 400.0, memory_bytes: 200 * 1024 * 1024, processes: 2 };
+    let w = LimitSupport::watchdog();
+    assert_eq!(
+        metrics::violation(&limits, &m, &w).as_deref(),
+        Some("memory limit exceeded (200 MB > 100 MB)")
+    );
+    let small = Metrics { memory_bytes: 10 * 1024 * 1024, processes: 5, ..m };
+    assert_eq!(metrics::violation(&limits, &small, &w).as_deref(), Some("process limit exceeded (5 > 3)"));
+    let ok = Metrics { memory_bytes: 10 * 1024 * 1024, ..m };
+    assert_eq!(metrics::violation(&limits, &ok, &w), None, "CPU is never a watchdog limit");
+    // hard limits are the OS's job
+    let hard =
+        LimitSupport { memory: Enforcement::Hard, cpu: Enforcement::Hard, processes: Enforcement::Hard };
+    assert_eq!(metrics::violation(&limits, &small, &hard), None);
+    let warnings = metrics::unsupported_limits(&limits, &w);
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("cpu_percent"));
+}
+
+#[test]
+fn cpu_rate_is_relative_to_all_processors() {
+    assert_eq!(process::cpu_rate(100, 4), 2500); // one of four cores = 25 %
+    assert_eq!(process::cpu_rate(50, 1), 5000);
+    assert_eq!(process::cpu_rate(800, 4), 10_000); // capped at 100 %
+    assert_eq!(process::cpu_rate(1, 64), 1); // at least 0.01 %
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_job_limits_process_count() {
+    // cmd.exe is the only process allowed: it cannot start `ping`
+    let (_d, p) = project(
+        r#"{"app":{"name":"t"},"services":[{"name":"one","command":"ping -n 2 127.0.0.1 > NUL","restart":false,"limits":{"processes":1}}]}"#,
+    );
+    let rt = Runtime::new(&p, Mode::Development).unwrap();
+    rt.start("one").unwrap();
+    let st = wait_state(&rt, "one", ServiceState::Crashed, 15).await;
+    assert_ne!(st.exit_code, Some(0));
+}
+
+#[tokio::test]
+async fn shell_metrics_and_service_env() {
+    let (_d, p) = project(&format!(
+        r#"{{"app":{{"name":"t"}},"services":[{{"name":"s","command":"{}","port":"auto","env":{{"GREETING":"hi ${{port}}"}}}}]}}"#,
+        sleep_cmd()
+    ));
+    let rt = Runtime::new(&p, Mode::Development).unwrap();
+    rt.start_all();
+    // nothing listens on the port: the service stays `starting`, which is enough here
+    wait_state(&rt, "s", ServiceState::Starting, 10).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let shell = loop {
+        rt.mark_observed();
+        if let Some(m) = rt.shell_metrics() {
+            break m;
+        }
+        assert!(Instant::now() < deadline, "no shell metrics");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert_eq!(shell.pid, std::process::id());
+    assert!(shell.memory_bytes > 0);
+    assert_eq!(shell.sample_interval_s, 2, "observed: fast sampling");
+
+    let (cwd, env) = rt.service_env("s").unwrap();
+    assert_eq!(cwd, p.root);
+    let port = rt.service_status("s").unwrap().port.unwrap();
+    assert_eq!(env["GREETING"], format!("hi {port}"));
+    assert_eq!(env["OPENSHELL_SERVICE"], "s");
+    assert!(rt.service_env("nope").is_err());
+    rt.shutdown().await;
+}

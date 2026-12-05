@@ -4,7 +4,7 @@
 use crate::health;
 use crate::logs::LogStream;
 use crate::plan::{BuildDef, DefKind, SetupDef};
-use crate::process::terminate;
+use crate::process::{terminate, LimitJob};
 use crate::{static_server, Control, Inner, ServiceState, Slot};
 use chrono::Utc;
 use openshell_config::RestartPolicy;
@@ -21,6 +21,8 @@ enum Exit {
     StopRequested,
     RestartRequested,
     Exited(Option<i32>),
+    /// Stopped by the limits watchdog; treated like a crash with this reason.
+    Killed(String),
     Error(String),
 }
 
@@ -106,25 +108,30 @@ async fn run_lifecycle(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) {
                 finish(rt, slot, ServiceState::Failed, Some(e));
                 return;
             }
-            Exit::Exited(code) => {
-                let failed = code != Some(0);
+            exit @ (Exit::Exited(_) | Exit::Killed(_)) => {
+                let (failed, why) = match exit {
+                    Exit::Exited(code) => {
+                        let code_text = code.map(|c| c.to_string()).unwrap_or_else(|| "signal".into());
+                        (code != Some(0), format!("exited with code {code_text}"))
+                    }
+                    Exit::Killed(reason) => (true, reason),
+                    _ => unreachable!(),
+                };
                 let should_restart = match slot.def.restart {
                     RestartPolicy::Never => false,
                     RestartPolicy::OnFailure => failed,
                     RestartPolicy::Always => true,
                 };
-                let code_text = code.map(|c| c.to_string()).unwrap_or_else(|| "signal".into());
                 if !should_restart {
                     let state = if failed { ServiceState::Crashed } else { ServiceState::Exited };
-                    let err = failed.then(|| format!("exited with code {code_text}"));
-                    finish(rt, slot, state, err);
+                    finish(rt, slot, state, failed.then(|| why.clone()));
                     return;
                 }
                 let now = Instant::now();
                 recent.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
                 if recent.len() as u32 >= slot.def.max_restarts {
                     let msg = format!(
-                        "crashed {} times within a minute (last exit code {code_text}); giving up",
+                        "crashed {} times within a minute (last: {why}); giving up",
                         recent.len() + 1
                     );
                     rt.logs.system(&name, &msg);
@@ -134,13 +141,10 @@ async fn run_lifecycle(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) {
                 recent.push_back(now);
                 let backoff = Duration::from_millis(500 * (1u64 << (recent.len() - 1).min(5)))
                     .min(Duration::from_secs(10));
-                rt.logs.system(
-                    &name,
-                    format!("exited with code {code_text}; restarting in {}ms", backoff.as_millis()),
-                );
+                rt.logs.system(&name, format!("{why}; restarting in {}ms", backoff.as_millis()));
                 slot.update(rt, |s| {
                     s.state = ServiceState::Backoff;
-                    s.last_error = Some(format!("exited with code {code_text}"));
+                    s.last_error = Some(why.clone());
                 });
                 tokio::select! {
                     _ = tokio::time::sleep(backoff) => {}
@@ -216,7 +220,7 @@ async fn wait_for_dependencies(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) -> bool
     }
 }
 
-fn process_env(rt: &Inner, slot: &Slot) -> BTreeMap<String, String> {
+pub(crate) fn process_env(rt: &Inner, slot: &Slot) -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
     env.insert("OPENSHELL".into(), "1".into());
     env.insert("OPENSHELL_MODE".into(), rt.mode.to_string());
@@ -359,6 +363,18 @@ async fn run_process(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) -> Exit {
     if let Some(job) = &rt.job {
         job.assign(&child);
     }
+    // OS-enforced limits (Windows: CPU rate and process count); kept alive for this run
+    let _limit_job = match slot.def.limits.as_ref().filter(|l| LimitJob::needed(l)) {
+        Some(l) => {
+            let job = LimitJob::new(l).filter(|j| j.assign(&child));
+            if job.is_none() {
+                rt.logs.system(name, "could not apply the CPU and process limits to the process");
+            }
+            job
+        }
+        None => None,
+    };
+    slot.kill_reason.lock().unwrap().take();
     let pid = child.id();
     slot.update(rt, |s| {
         s.pid = pid;
@@ -390,6 +406,15 @@ async fn run_process(rt: &Inner, slot: &Slot, ctrl: &mut Ctrl) -> Exit {
                 terminate(&mut child, slot.def.stop_timeout).await;
                 slot.update(rt, |s| s.pid = None);
                 return match c { Some(c) if c.run => Exit::RestartRequested, _ => Exit::StopRequested };
+            }
+            _ = slot.kill.notified() => {
+                // a stale wake-up from an earlier run carries no reason
+                let Some(reason) = slot.kill_reason.lock().unwrap().take() else { continue };
+                rt.logs.system(name, format!("{reason}; stopping"));
+                slot.set_state(rt, ServiceState::Stopping);
+                terminate(&mut child, slot.def.stop_timeout).await;
+                slot.update(rt, |s| { s.pid = None; s.exit_code = None; });
+                return Exit::Killed(reason);
             }
             _ = tokio::time::sleep(delay) => {
                 let result = health::check(&rt.http, &probe.probe, probe.timeout).await;

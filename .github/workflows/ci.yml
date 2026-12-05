@@ -71,6 +71,31 @@ jobs:
       - name: Run every template
         run: python scripts/e2e-templates.py --strict
 
+  bench:
+    # performance budget of the runtime: startup, memory and idle CPU of the shell (scripts/bench.py)
+    name: Benchmark (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the CLI (release)
+        run: cargo build --release -p openshell-cli --locked
+      - name: Benchmark
+        run: python scripts/bench.py --runs 2 --idle 10 --budget --json bench-${{ matrix.os }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ matrix.os }}
+          path: bench-${{ matrix.os }}.json
+
   generated-files:
     name: Generated files are up to date
     runs-on: ubuntu-latest

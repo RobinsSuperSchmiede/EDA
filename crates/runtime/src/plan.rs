@@ -60,6 +60,8 @@ pub struct ServiceDef {
     pub is_frontend: bool,
     /// Behaviour while the app is in the background (mobile platforms).
     pub background: BackgroundPolicy,
+    /// Resource limits for the process tree (`None` or empty: unlimited).
+    pub limits: Option<openshell_config::LimitsConfig>,
 }
 
 impl ServiceDef {
@@ -308,6 +310,7 @@ pub fn build_plan_for(project: &Project, mode: Mode, platform: Platform) -> Resu
             cwd,
             is_frontend: false,
             background: s.background.unwrap_or_default(),
+            limits: s.limits.clone().filter(|l| !l.is_empty() && !s.external),
         });
     }
 
@@ -369,6 +372,7 @@ pub fn build_plan_for(project: &Project, mode: Mode, platform: Platform) -> Resu
             cwd,
             is_frontend: true,
             background: BackgroundPolicy::Keep,
+            limits: None,
         });
     }
     Ok(defs)

@@ -26,6 +26,15 @@ pub async fn status(dir: &Path, as_json: bool) -> Result<()> {
         println!("{} {url}", dim("frontend:"));
     }
     println!("{} {}", dim("control: "), s["control_url"].as_str().unwrap_or(""));
+    if let Some(mem) = s["shell"]["memory_bytes"].as_u64() {
+        println!(
+            "{} {:.1} MB · {:.1}% CPU · sampling every {}s",
+            dim("shell:   "),
+            mem as f64 / 1_048_576.0,
+            s["shell"]["cpu_percent"].as_f64().unwrap_or(0.0),
+            s["shell"]["sample_interval_s"].as_u64().unwrap_or(0)
+        );
+    }
     println!();
     println!(
         "  {}",
@@ -90,6 +99,34 @@ pub async fn status(dir: &Path, as_json: bool) -> Result<()> {
     let pending = s["pending_approvals"].as_array().map(|a| a.len()).unwrap_or(0);
     if pending > 0 {
         println!("{} {pending} pending – run `openshell approvals`", yellow("approvals:"));
+    }
+    Ok(())
+}
+
+/// `openshell exec <service> -- <command>`: run a command locally with the service's working
+/// directory and environment, taken from the running shell.
+pub async fn exec(dir: &Path, service: &str, command: Vec<String>) -> Result<()> {
+    let client = connect(dir).await?;
+    let v = client
+        .get(&format!("/v1/services/{service}/env"))
+        .await
+        .with_context(|| format!("cannot read the environment of `{service}`"))?;
+    let cwd = std::path::PathBuf::from(v["cwd"].as_str().unwrap_or("."));
+    let env: std::collections::BTreeMap<String, String> = serde_json::from_value(v["env"].clone())?;
+    let (program, args) = command.split_first().context("no command given")?;
+    let resolved = openshell_core::runtime::process::resolve_program_in(
+        program,
+        &cwd,
+        env.get("PATH").map(String::as_str),
+    )?;
+    let status = std::process::Command::new(&resolved)
+        .args(args)
+        .current_dir(&cwd)
+        .envs(&env)
+        .status()
+        .with_context(|| format!("cannot run `{program}`"))?;
+    if !status.success() {
+        std::process::exit(status.code().unwrap_or(1));
     }
     Ok(())
 }

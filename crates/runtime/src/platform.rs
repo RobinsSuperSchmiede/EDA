@@ -49,6 +49,45 @@ pub enum BackgroundModel {
     ForegroundService,
 }
 
+/// How one kind of resource limit (`services[].limits`) is enforced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Enforcement {
+    /// The operating system enforces the limit (Windows job objects).
+    Hard,
+    /// The runtime measures the process tree every few seconds and stops the service when it is
+    /// over the limit.
+    Watchdog,
+    /// Not supported on this platform; the runtime logs a warning and ignores the limit.
+    #[default]
+    None,
+}
+
+/// How resource limits are enforced on a platform.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct LimitSupport {
+    pub memory: Enforcement,
+    pub cpu: Enforcement,
+    pub processes: Enforcement,
+}
+
+impl LimitSupport {
+    /// Desktop and server: CPU and process count through job objects on Windows, memory
+    /// (resident, whole tree) through the metrics watchdog everywhere.
+    pub fn native() -> Self {
+        if cfg!(windows) {
+            Self { memory: Enforcement::Watchdog, cpu: Enforcement::Hard, processes: Enforcement::Hard }
+        } else {
+            Self::watchdog()
+        }
+    }
+
+    /// Memory and process count measured by the runtime; CPU cannot be capped.
+    pub fn watchdog() -> Self {
+        Self { memory: Enforcement::Watchdog, cpu: Enforcement::None, processes: Enforcement::Watchdog }
+    }
+}
+
 /// What the current platform offers. Exposed in `/v1/status` and to agents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capabilities {
@@ -74,6 +113,9 @@ pub struct Capabilities {
     /// Android foreground service).
     #[serde(default)]
     pub wake_lock: bool,
+    /// How `services[].limits` are enforced.
+    #[serde(default)]
+    pub limits: LimitSupport,
 }
 
 /// Platform specific part of the runtime. Implemented for desktop/server and Android; a host
@@ -169,6 +211,7 @@ impl RuntimeAdapter for DesktopAdapter {
             installers: desktop,
             toolchains: true,
             wake_lock: false,
+            limits: LimitSupport::native(),
         }
     }
 
@@ -444,6 +487,7 @@ impl RuntimeAdapter for TermuxAdapter {
             installers: false,
             toolchains: true,
             wake_lock: true,
+            limits: LimitSupport::watchdog(),
         }
     }
 
@@ -545,6 +589,7 @@ impl RuntimeAdapter for AndroidAdapter {
             installers: false,
             toolchains: false,
             wake_lock: true,
+            limits: LimitSupport::watchdog(),
         }
     }
 

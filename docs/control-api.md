@@ -21,8 +21,9 @@ profile `/mcp` and `/v1/tools` – with the session's scopes. With `agents.enabl
 |---|---|---|
 | `GET /v1/health` | – | `{ ok, app, mode, host, platform, version }` |
 | `GET /sdk.js`, `GET /bridge.js` | – | Frontend SDK, UI bridge script |
-| `GET /v1/status` (alias `/v1/info`) | admin | App, mode, host, platform capabilities, pid, URLs, services, bridged pages, pending approvals, agent permissions, `in_background`, `keep_alive`, `remote` |
+| `GET /v1/status` (alias `/v1/info`) | admin | App, mode, host, platform capabilities (incl. `limits`: `hard` / `watchdog` / `none` per resource limit), pid, URLs, services (with `metrics`), `shell` (memory, CPU, CPU time and sampling interval of the shell process), bridged pages, pending approvals, agent permissions, `in_background`, `keep_alive`, `remote` |
 | `POST /v1/services/{name}/{start\|stop\|restart}` | admin | Change the desired state (returns immediately) |
+| `GET /v1/services/{name}/env` | admin | `cwd` and `env` the runtime gives the service's processes (used by `openshell exec`; may contain secrets from `services[].env`) |
 | `GET /v1/logs?service=&since=&limit=&contains=&errors_only=` | admin | `{ lines: [{ seq, ts, service, stream, text }], last_seq }` |
 | `POST /v1/shutdown` | admin | Stop all services and exit |
 | `GET /v1/approvals` | admin | `{ pending: [{ id, agent, tool, permission, summary, args, created_at, expires_at }] }` |

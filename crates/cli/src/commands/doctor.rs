@@ -65,6 +65,12 @@ fn runtimes_section(p: &Project, r: &mut Report) {
             None => r.err(&format!("bundled {} is not installed – run `openshell runtime install`", b.name)),
         }
     }
+    for line in openshell_core::runtimes::lock_report(p) {
+        match line {
+            Ok(m) => r.ok(&m),
+            Err(m) => r.warn(&m),
+        }
+    }
     for c in checks {
         let line = format!("{:<10} {}", c.owner, c.message());
         if c.ok {

@@ -26,7 +26,8 @@ Everything an app must do – nothing more:
 | 6 | Expose the app's functions to agents as **capabilities** (config, OpenAPI or frontend actions) – see below. | Agents can *use* the app without UI automation. |
 | 7 | The frontend works without OpenShell too: guard SDK usage with `if (window.__OPENSHELL__)`. | Browser mode, tests. |
 | 8 | Keep `"agents": { "enabled": true }` when the app offers functions to agents – the agent layer is **opt-in** (off without it). | Agents, `openshell call` and UI automation need it. |
-| 9 | Declare runtime versions with `"requires"` (`{ "python": ">=3.10" }`); ship runtimes with `openshell runtime add python\|node\|java`. | `openshell doctor` catches version problems; users need not install anything. |
+| 9 | Declare runtime versions with `"requires"` (`{ "python": ">=3.10" }`); ship runtimes with `openshell runtime add python\|node\|java` and commit `openshell.lock`. | `openshell doctor` catches version problems; users need not install anything; every build ships the same runtime. |
+| 10 | Give heavy or untrusted workers `"limits": { "memory_mb": 512, "cpu_percent": 50 }` instead of hoping they behave. | A runaway worker is restarted instead of freezing the user's machine. |
 
 ## Workflow
 
@@ -104,6 +105,8 @@ change.
 - Backend first (endpoint + `/health` stays green), then frontend, then capabilities.
 - After each step: `openshell status`, `openshell logs --errors`, and exercise the endpoint:
   `curl` the service URL from `openshell status`, or call a capability: `openshell call cap_<name> '<json>'`.
+- Run one-off commands in a service's environment (its cwd, variables, bundled runtimes):
+  `openshell exec backend -- python -m pip install -r requirements.txt`.
 
 ### 5. Verify the UI like a user
 

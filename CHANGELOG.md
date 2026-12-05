@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Changed (breaking)
 - **AI agents are opt-in.** `agents.enabled` defaults to `false`. While it is off, `/mcp`, `/mcp/app`, the tools
   API, the UI bridge and the remote gateway's MCP endpoint refuse every request and no bridge script is injected;
@@ -13,7 +15,35 @@ All notable changes to this project are documented here. The format follows
   that use agents need `"agents": { "enabled": true }` – `openshell doctor` warns when agent settings are present
   without it.
 
+### Performance
+- **Idle CPU of the shell**: the metrics sampler no longer queries every process of the system every 2 seconds. It
+  rediscovers the service process trees from parent links only (cheap) every few ticks or when a service starts,
+  refreshes only the processes it knows in between, and samples every 10 seconds instead of 2 while nobody looks at
+  the services (CLI, runtime panel, API) and no resource limit has to be watched. Measured on Windows 11 with
+  `examples/todo-app`: idle CPU 1.02 % → 0.23 % of one core.
+- The CLI and the headless shell use at most 4 Tokio worker threads (`OPENSHELL_WORKER_THREADS` overrides it): 32 → 14
+  threads in the measurement above.
+- Release builds use fat LTO with one codegen unit: the `openshell` binary shrinks from 33.4 to 28.7 MB (release
+  builds take longer).
+- **Benchmark**: `scripts/bench.py` measures startup, the shell's memory, idle CPU with and without observers and
+  threads from the operating system's view; `--compare` fails on regressions, `--budget` on absolute budgets (CI job
+  `bench`).
+
 ### Added
+- **Resource limits** per service (`services[].limits`: `memory_mb`, `cpu_percent`, `processes`) for the whole
+  process tree. Windows enforces CPU rate and process count with a job object per service; a watchdog in the
+  runtime stops services over their memory (all platforms) or process limit (macOS, Linux, Android) and restarts
+  them according to `restart`, with the reason in `last_error`. `platform.limits` in `/v1/status` says how each
+  limit is enforced; unsupported limits are logged as warnings.
+- **`openshell.lock`**: `openshell runtime install` pins the exact version, URL and SHA-256 of every bundled runtime
+  per operating system and architecture; later installs download exactly these files. `--locked` installs only
+  pinned files (CI), `--update` re-resolves the newest matching version. `openshell doctor` warns when a runtime is
+  not pinned or differs from its pin.
+- **Compose-style CLI**: `openshell up` (= `start`), `down` (= `stop`), `ps` (= `status`) and
+  `openshell exec <service> -- <command>`, which runs a command with the service's working directory, environment
+  and bundled runtimes (`GET /v1/services/{name}/env`).
+- The shell reports its own footprint: `shell` in `/v1/status` (memory, CPU, CPU time, sampling interval) and a
+  `shell:` line in `openshell status`.
 - **Bundled runtimes** (`runtimes` in openshell.json): ship Python (python-build-standalone), Node.js (nodejs.org)
   or a Java JRE (Eclipse Temurin) inside the app. `openshell runtime add|install|remove` downloads them into the
   project with SHA-256 verification; their executable folders come first in `PATH` for every service, setup and
@@ -131,7 +161,8 @@ First public alpha.
   (`openshell guide`) and a Claude Code skill; every new project gets its own `AGENTS.md`.
 - Release workflow with prebuilt binaries for Windows, macOS (arm64, x86_64) and Linux, plus install scripts.
 
-[Unreleased]: https://github.com/RobinsSuperSchmiede/EDA/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/RobinsSuperSchmiede/EDA/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/RobinsSuperSchmiede/EDA/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/RobinsSuperSchmiede/EDA/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/RobinsSuperSchmiede/EDA/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/RobinsSuperSchmiede/EDA/releases/tag/v0.1.0

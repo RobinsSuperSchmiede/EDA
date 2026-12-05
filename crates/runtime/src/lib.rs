@@ -31,12 +31,12 @@ mod watch;
 
 pub use health::{Probe, ProbeConfig};
 pub use logs::{LogLine, LogQuery, LogStore, LogStream};
-pub use metrics::Metrics;
+pub use metrics::{Metrics, ShellMetrics};
 pub use openshell_config::{BackgroundPolicy, Mode, Platform, Project};
 pub use plan::{build_plan, build_plan_for, BuildDef, DefKind, ServiceDef};
 pub use platform::{
-    default_adapter, AndroidAdapter, BackgroundModel, Capabilities, DesktopAdapter, ProcessSupport,
-    RuntimeAdapter, TermuxAdapter,
+    default_adapter, AndroidAdapter, BackgroundModel, Capabilities, DesktopAdapter, Enforcement,
+    LimitSupport, ProcessSupport, RuntimeAdapter, TermuxAdapter,
 };
 
 use anyhow::{anyhow, bail, Result};
@@ -208,6 +208,9 @@ pub(crate) struct Slot {
     pub def: ServiceDef,
     pub status: Mutex<ServiceStatus>,
     pub control: tokio_watch::Sender<Control>,
+    /// Set by the limits watchdog: why the current run must be stopped.
+    pub kill_reason: Mutex<Option<String>>,
+    pub kill: tokio::sync::Notify,
 }
 
 impl Slot {
@@ -263,6 +266,13 @@ pub(crate) struct Inner {
     /// Services stopped because the app went to the background; resumed on `Foreground`.
     pub paused: Mutex<BTreeSet<String>>,
     pub in_background: AtomicBool,
+    /// Reference point for `observed_ms`.
+    pub created: Instant,
+    /// When someone last read the service list (CLI, panel, API), in ms since `created`.
+    /// The metrics sampler slows down while nobody looks.
+    pub observed_ms: std::sync::atomic::AtomicU64,
+    /// Footprint of the shell process itself.
+    pub shell_metrics: Mutex<Option<ShellMetrics>>,
 }
 
 impl Inner {
@@ -314,7 +324,13 @@ impl Runtime {
                     metrics: None,
                 };
                 let (control, _) = tokio_watch::channel(Control { run: false, generation: 0 });
-                Arc::new(Slot { def, status: Mutex::new(status), control })
+                Arc::new(Slot {
+                    def,
+                    status: Mutex::new(status),
+                    control,
+                    kill_reason: Mutex::new(None),
+                    kill: tokio::sync::Notify::new(),
+                })
             })
             .collect();
         let http =
@@ -334,6 +350,9 @@ impl Runtime {
             adapter,
             paused: Mutex::new(BTreeSet::new()),
             in_background: AtomicBool::new(false),
+            created: Instant::now(),
+            observed_ms: std::sync::atomic::AtomicU64::new(0),
+            shell_metrics: Mutex::new(None),
         });
         let handle = tokio::runtime::Handle::try_current()
             .map_err(|_| anyhow!("Runtime::new must be called inside a Tokio runtime"))?;
@@ -350,8 +369,13 @@ impl Runtime {
                 inner.extra_env.write().unwrap().insert("PATH".into(), path);
             }
         }
-        if inner.slots.iter().any(|s| matches!(s.def.kind, DefKind::Process { .. })) {
-            handle.spawn(metrics::sample(Arc::downgrade(&inner)));
+        handle.spawn(metrics::sample(Arc::downgrade(&inner)));
+        for slot in &inner.slots {
+            if let Some(l) = &slot.def.limits {
+                for msg in metrics::unsupported_limits(l, &inner.adapter.capabilities().limits) {
+                    inner.logs.system(&slot.def.name, msg);
+                }
+            }
         }
         Ok(Self { inner })
     }
@@ -462,7 +486,26 @@ impl Runtime {
     }
 
     pub fn status(&self) -> Vec<ServiceStatus> {
+        self.mark_observed();
         self.inner.slots.iter().map(|s| s.status.lock().unwrap().clone()).collect()
+    }
+
+    /// Someone looks at the services: keep metrics fresh for a while.
+    pub fn mark_observed(&self) {
+        let ms = self.inner.created.elapsed().as_millis() as u64;
+        self.inner.observed_ms.store(ms.max(1), Ordering::Relaxed);
+    }
+
+    /// Working directory and the environment variables the runtime gives a service's processes
+    /// (on top of the shell's own environment). Used by `openshell exec`.
+    pub fn service_env(&self, name: &str) -> Result<(PathBuf, BTreeMap<String, String>)> {
+        let slot = self.slot(name)?;
+        Ok((slot.def.cwd.clone(), supervisor::process_env(&self.inner, slot)))
+    }
+
+    /// Memory and CPU of the shell process itself (`None` until the first sample).
+    pub fn shell_metrics(&self) -> Option<ShellMetrics> {
+        *self.inner.shell_metrics.lock().unwrap()
     }
 
     pub fn service_status(&self, name: &str) -> Option<ServiceStatus> {

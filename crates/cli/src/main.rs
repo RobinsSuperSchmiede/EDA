@@ -69,7 +69,8 @@ enum Command {
         #[arg(long)]
         headless: bool,
     },
-    /// Run the app in production mode
+    /// Run the app in production mode (alias: `up`)
+    #[command(visible_alias = "up")]
     Start {
         /// Do not open a window (background services, browser access)
         #[arg(long)]
@@ -78,16 +79,28 @@ enum Command {
         #[arg(short, long)]
         detach: bool,
     },
-    /// Stop a service, or the whole shell when no service is given
+    /// Stop a service, or the whole shell when no service is given (alias: `down`)
+    #[command(visible_alias = "down")]
     Stop { service: Option<String> },
     /// Restart a service
     Restart { service: String },
     /// Start a stopped service
     Run { service: String },
-    /// Show the status of the shell and all services
+    /// Show the status of the shell and all services (alias: `ps`)
+    #[command(visible_alias = "ps")]
     Status {
         #[arg(long)]
         json: bool,
+    },
+    /// Run a command in a service's environment: its working directory, variables
+    /// (`OPENSHELL_*`, `services[].env`, ports) and bundled runtimes in PATH.
+    /// Example: `openshell exec backend -- python -m pip list`
+    Exec {
+        /// The service, e.g. `backend`
+        service: String,
+        /// Command and arguments (after `--`)
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
     },
     /// Show service logs
     Logs {
@@ -291,6 +304,12 @@ enum RuntimeAction {
         /// Download again even if installed
         #[arg(long)]
         force: bool,
+        /// Only install what openshell.lock pins for this system; fail instead of resolving (CI)
+        #[arg(long, conflicts_with = "update")]
+        locked: bool,
+        /// Ignore the pins: take the newest version matching `runtimes`, then update openshell.lock
+        #[arg(long)]
+        update: bool,
     },
     /// Remove a runtime from openshell.json and delete its folder
     Remove {
@@ -337,7 +356,18 @@ fn main() {
         .init();
     output::enable_ansi();
 
-    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
+    // The headless shell is mostly idle I/O: a few worker threads are plenty and keep the
+    // footprint small on many-core machines (override with OPENSHELL_WORKER_THREADS).
+    let workers = std::env::var("OPENSHELL_WORKER_THREADS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(4));
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(workers)
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
     let result = rt.block_on(commands::run(cli.project, cli.command));
     if let Err(e) = result {
         output::error(&format!("{e:#}"));

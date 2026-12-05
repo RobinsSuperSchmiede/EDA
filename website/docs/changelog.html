@@ -41,7 +41,8 @@
         <h1 id="changelog">Changelog</h1>
 <p>All notable changes to this project are documented here. The format follows
 <a href="https://keepachangelog.com/en/1.1.0/" rel="noopener">Keep a Changelog</a> and the project uses <a href="https://semver.org/" rel="noopener">Semantic Versioning</a>.</p>
-<h2 id="unreleased"><a href="https://github.com/RobinsSuperSchmiede/EDA/compare/v0.2.1...HEAD" rel="noopener">Unreleased</a><a class="anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
+<h2 id="unreleased"><a href="https://github.com/RobinsSuperSchmiede/EDA/compare/v0.3.0...HEAD" rel="noopener">Unreleased</a><a class="anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
+<h2 id="030---2026-12-05"><a href="https://github.com/RobinsSuperSchmiede/EDA/compare/v0.2.1...v0.3.0" rel="noopener">0.3.0</a> - 2026-12-05<a class="anchor" href="#030---2026-12-05" aria-label="Link to this section">#</a></h2>
 <h3 id="changed-breaking">Changed (breaking)<a class="anchor" href="#changed-breaking" aria-label="Link to this section">#</a></h3>
 <ul><li><strong>AI agents are opt-in.</strong> <code>agents.enabled</code> defaults to <code>false</code>. While it is off, <code>/mcp</code>, <code>/mcp/app</code>, the tools
 API, the UI bridge and the remote gateway's MCP endpoint refuse every request and no bridge script is injected;
@@ -49,8 +50,28 @@ the app, the frontend SDK and exposed services keep working. Templates, <code>op
 <code>openshell add function</code> write <code>"enabled": true</code>; <code>openshell agents enable</code> / <code>disable</code> switch it. Existing apps
 that use agents need <code>"agents": { "enabled": true }</code> – <code>openshell doctor</code> warns when agent settings are present
 without it.</li></ul>
+<h3 id="performance">Performance<a class="anchor" href="#performance" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>Idle CPU of the shell</strong>: the metrics sampler no longer queries every process of the system every 2 seconds. It
+rediscovers the service process trees from parent links only (cheap) every few ticks or when a service starts,
+refreshes only the processes it knows in between, and samples every 10 seconds instead of 2 while nobody looks at
+the services (CLI, runtime panel, API) and no resource limit has to be watched. Measured on Windows 11 with
+<code>examples/todo-app</code>: idle CPU 1.02 % → 0.23 % of one core.</li><li>The CLI and the headless shell use at most 4 Tokio worker threads (<code>OPENSHELL_WORKER_THREADS</code> overrides it): 32 → 14
+threads in the measurement above.</li><li>Release builds use fat LTO with one codegen unit: the <code>openshell</code> binary shrinks from 33.4 to 28.7 MB (release
+builds take longer).</li><li><strong>Benchmark</strong>: <code>scripts/bench.py</code> measures startup, the shell's memory, idle CPU with and without observers and
+threads from the operating system's view; <code>--compare</code> fails on regressions, <code>--budget</code> on absolute budgets (CI job
+<code>bench</code>).</li></ul>
 <h3 id="added">Added<a class="anchor" href="#added" aria-label="Link to this section">#</a></h3>
-<ul><li><strong>Bundled runtimes</strong> (<code>runtimes</code> in openshell.json): ship Python (python-build-standalone), Node.js (nodejs.org)
+<ul><li><strong>Resource limits</strong> per service (<code>services[].limits</code>: <code>memory_mb</code>, <code>cpu_percent</code>, <code>processes</code>) for the whole
+process tree. Windows enforces CPU rate and process count with a job object per service; a watchdog in the
+runtime stops services over their memory (all platforms) or process limit (macOS, Linux, Android) and restarts
+them according to <code>restart</code>, with the reason in <code>last_error</code>. <code>platform.limits</code> in <code>/v1/status</code> says how each
+limit is enforced; unsupported limits are logged as warnings.</li><li><strong><code>openshell.lock</code></strong>: <code>openshell runtime install</code> pins the exact version, URL and SHA-256 of every bundled runtime
+per operating system and architecture; later installs download exactly these files. <code>--locked</code> installs only
+pinned files (CI), <code>--update</code> re-resolves the newest matching version. <code>openshell doctor</code> warns when a runtime is
+not pinned or differs from its pin.</li><li><strong>Compose-style CLI</strong>: <code>openshell up</code> (= <code>start</code>), <code>down</code> (= <code>stop</code>), <code>ps</code> (= <code>status</code>) and
+<code>openshell exec &lt;service&gt; -- &lt;command&gt;</code>, which runs a command with the service's working directory, environment
+and bundled runtimes (<code>GET /v1/services/{name}/env</code>).</li><li>The shell reports its own footprint: <code>shell</code> in <code>/v1/status</code> (memory, CPU, CPU time, sampling interval) and a
+<code>shell:</code> line in <code>openshell status</code>.</li><li><strong>Bundled runtimes</strong> (<code>runtimes</code> in openshell.json): ship Python (python-build-standalone), Node.js (nodejs.org)
 or a Java JRE (Eclipse Temurin) inside the app. <code>openshell runtime add|install|remove</code> downloads them into the
 project with SHA-256 verification; their executable folders come first in <code>PATH</code> for every service, setup and
 build step, function and task, and <code>openshell package</code> ships them. The app release workflow installs them on
@@ -127,7 +148,7 @@ discovery.</li><li>CLI: <code>init</code>, <code>create</code>, <code>dev</code>
 (<code>openshell guide</code>) and a Claude Code skill; every new project gets its own <code>AGENTS.md</code>.</li><li>Release workflow with prebuilt binaries for Windows, macOS (arm64, x86_64) and Linux, plus install scripts.</li></ul>
         <div class="edit"><a href="https://github.com/RobinsSuperSchmiede/EDA/blob/main/CHANGELOG.md" rel="noopener">View this page on GitHub</a></div>
       </article>
-      <aside class="docs-toc"><h4>On this page</h4><a class="l2" href="#unreleased">[Unreleased]</a><a class="l3" href="#changed-breaking">Changed (breaking)</a><a class="l3" href="#added">Added</a><a class="l2" href="#021---2026-11-19">[0.2.1] - 2026-11-19</a><a class="l3" href="#fixed">Fixed</a><a class="l2" href="#020---2026-11-19">[0.2.0] - 2026-11-19</a><a class="l3" href="#added-1">Added</a><a class="l2" href="#010---2026-11-17">[0.1.0] - 2026-11-17</a><a class="l3" href="#added-2">Added</a></aside>
+      <aside class="docs-toc"><h4>On this page</h4><a class="l2" href="#unreleased">[Unreleased]</a><a class="l2" href="#030---2026-12-05">[0.3.0] - 2026-12-05</a><a class="l3" href="#changed-breaking">Changed (breaking)</a><a class="l3" href="#performance">Performance</a><a class="l3" href="#added">Added</a><a class="l2" href="#021---2026-11-19">[0.2.1] - 2026-11-19</a><a class="l3" href="#fixed">Fixed</a><a class="l2" href="#020---2026-11-19">[0.2.0] - 2026-11-19</a><a class="l3" href="#added-1">Added</a><a class="l2" href="#010---2026-11-17">[0.1.0] - 2026-11-17</a><a class="l3" href="#added-2">Added</a></aside>
     </main>
 
     <!-- chrome:footer -->
@@ -136,7 +157,7 @@ discovery.</li><li>CLI: <code>init</code>, <code>create</code>, <code>dev</code>
         <div class="foot-grid">
           <div class="foot-brand">
             <a class="brand" href="../index.html"><img src="../assets/logo.png" alt="" />OpenShell</a>
-            <p>The app runtime that turns a web app and its backend into one desktop app. Free and open source under the MIT licence. Alpha, v0.2.1.</p>
+            <p>The app runtime that turns a web app and its backend into one desktop app. Free and open source under the MIT licence. Alpha, v0.3.0.</p>
           </div>
           <div>
             <h4>Product</h4>

@@ -698,6 +698,17 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "limits": {
+          "description": "Resource limits for the service's whole process tree (memory, CPU, process count).\nHow each limit is enforced depends on the platform (`platform.limits` in `/v1/status`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -873,6 +884,40 @@
           "const": "pause"
         }
       ]
+    },
+    "LimitsConfig": {
+      "description": "Resource limits for one service. Every limit applies to the whole process tree\n(e.g. `cmd` -> `npm` -> `node`), like the metrics shown in `openshell status`.",
+      "type": "object",
+      "properties": {
+        "memory_mb": {
+          "description": "Maximum resident memory in megabytes. A service that exceeds it is stopped and then\nrestarted according to its restart policy (crash-loop protection applies).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "cpu_percent": {
+          "description": "Maximum CPU usage in percent of one core (`50` = half a core, `200` = two cores).\nHard limit on Windows; reported as unsupported on other platforms.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "processes": {
+          "description": "Maximum number of processes in the tree (protects against fork loops).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "RuntimeConfig": {
       "type": "object",

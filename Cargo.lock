@@ -4499,7 +4499,7 @@ dependencies = [
 
 [[package]]
 name = "openshell-agent"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "openshell-config",
@@ -4514,7 +4514,7 @@ dependencies = [
 
 [[package]]
 name = "openshell-android"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "jni 0.21.1",
@@ -4527,7 +4527,7 @@ dependencies = [
 
 [[package]]
 name = "openshell-cli"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4548,7 +4548,7 @@ dependencies = [
 
 [[package]]
 name = "openshell-config"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "globset",
  "schemars 1.2.3",
@@ -4562,7 +4562,7 @@ dependencies = [
 
 [[package]]
 name = "openshell-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -4592,7 +4592,7 @@ dependencies = [
 
 [[package]]
 name = "openshell-desktop"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "dirs 6.0.0",
@@ -4614,7 +4614,7 @@ dependencies = [
 
 [[package]]
 name = "openshell-package"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "editpe",
@@ -4626,7 +4626,7 @@ dependencies = [
 
 [[package]]
 name = "openshell-runtime"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",

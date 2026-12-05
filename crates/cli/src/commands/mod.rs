@@ -78,7 +78,17 @@ pub async fn run(project: Option<PathBuf>, cmd: Cmd) -> Result<()> {
                     RuntimeCmd::Add { name, version, path, no_install } => {
                         runtime::Action::Add { name, version, path, install: !no_install }
                     }
-                    RuntimeCmd::Install { name, force } => runtime::Action::Install { name, force },
+                    RuntimeCmd::Install { name, force, locked, update } => runtime::Action::Install {
+                        name,
+                        force,
+                        mode: if locked {
+                            openshell_core::runtimes::LockMode::Locked
+                        } else if update {
+                            openshell_core::runtimes::LockMode::Update
+                        } else {
+                            openshell_core::runtimes::LockMode::Use
+                        },
+                    },
                     RuntimeCmd::Remove { name, keep_files } => runtime::Action::Remove { name, keep_files },
                 },
             )
@@ -92,6 +102,7 @@ pub async fn run(project: Option<PathBuf>, cmd: Cmd) -> Result<()> {
         Cmd::Restart { service } => control::service(&dir, &service, "restart").await,
         Cmd::Run { service } => control::service(&dir, &service, "start").await,
         Cmd::Status { json } => control::status(&dir, json).await,
+        Cmd::Exec { service, command } => control::exec(&dir, &service, command).await,
         Cmd::Logs { service, follow, lines, errors, grep } => {
             control::logs(&dir, service, follow, lines, errors, grep).await
         }

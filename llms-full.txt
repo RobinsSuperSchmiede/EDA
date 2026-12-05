@@ -256,7 +256,11 @@ ui_snapshot`, …) and the packaging steps on its own. See [docs/ai/README.md](d
   frontend get a console window (services, data browser, functions) or run tray-only.
 - **Runtime manager** – dependency-ordered start, one-time setup (`npm install`), build steps, HTTP/TCP health checks,
   restart policies with backoff and crash-loop protection, dynamic ports and `${services.x.url}` variables, logs,
-  CPU/memory per process tree, process-tree cleanup (Windows job objects, Unix process groups), external services.
+  CPU/memory per process tree, resource limits per service (memory, CPU, process count), process-tree cleanup
+  (Windows job objects, Unix process groups), external services. Like Docker Compose, but native processes: no
+  daemon, no VM, no images.
+- **Reproducible runtimes** – Python, Node.js or a JRE bundled into the app, pinned with checksums in
+  `openshell.lock`; `requires` checks the versions an app needs.
 - **Frontend manager** – dev servers with HMR, production builds served by OpenShell with `/api` reverse proxy,
   external URLs; framework-agnostic.
 - **Desktop integration** – window settings, loading screen, runtime panel, tray, notifications, close-to-tray /
@@ -266,7 +270,8 @@ ui_snapshot`, …) and the packaging steps on its own. See [docs/ai/README.md](d
   AI provider discovery (Ollama, LM Studio, configured providers).
 - **Security** – permission scopes per mode, human approvals, append-only audit log, project-scoped file access,
   loopback-only control API with tokens, Host and Origin checks.
-- **Developer experience** – CLI (`init`, `create`, `dev`, `doctor`, `logs`, `package`, …), 8 templates, JSON Schema
+- **Developer experience** – CLI (`init`, `create`, `dev`, `doctor`, `logs`, `package`, compose-style `up` / `down` /
+  `ps` / `exec`, …), 8 templates, JSON Schema
   for editor completion, frontend SDK, `openshell doctor`.
 - **Installers** – per-app branded installers without compiling desktop code.
 
@@ -287,10 +292,11 @@ ui_snapshot`, …) and the packaging steps on its own. See [docs/ai/README.md](d
 
 ## Project status
 
-**Alpha (0.1).** Tested end to end on Windows 11: desktop shell, services in Python / Node / Java / C++, monitoring,
-CLI, MCP in both profiles, OpenAPI import, UI automation, approvals, NSIS installers. macOS and Linux build in CI but
-have seen little manual testing. APIs and the config format may still change before 1.0. Next: bundled runtimes,
-auto-updates, code signing, screenshot fallback for UI automation – see the [roadmap](ROADMAP.md).
+**Alpha (0.3).** Tested end to end on Windows 11: desktop shell, services in Python / Node / Java / C++, monitoring,
+resource limits, CLI, MCP in both profiles, OpenAPI import, UI automation, approvals, NSIS installers. Every template
+runs end to end in CI on Windows, macOS and Linux, and a benchmark job keeps startup, memory and idle CPU within
+budget. APIs and the config format may still change before 1.0. Next: automatic updates, deep links, the Android app
+on real devices, screenshot fallback for UI automation – see the [roadmap](ROADMAP.md).
 
 ## Repository layout
 
@@ -353,7 +359,8 @@ Everything an app must do – nothing more:
 | 6 | Expose the app's functions to agents as **capabilities** (config, OpenAPI or frontend actions) – see below. | Agents can *use* the app without UI automation. |
 | 7 | The frontend works without OpenShell too: guard SDK usage with `if (window.__OPENSHELL__)`. | Browser mode, tests. |
 | 8 | Keep `"agents": { "enabled": true }` when the app offers functions to agents – the agent layer is **opt-in** (off without it). | Agents, `openshell call` and UI automation need it. |
-| 9 | Declare runtime versions with `"requires"` (`{ "python": ">=3.10" }`); ship runtimes with `openshell runtime add python\|node\|java`. | `openshell doctor` catches version problems; users need not install anything. |
+| 9 | Declare runtime versions with `"requires"` (`{ "python": ">=3.10" }`); ship runtimes with `openshell runtime add python\|node\|java` and commit `openshell.lock`. | `openshell doctor` catches version problems; users need not install anything; every build ships the same runtime. |
+| 10 | Give heavy or untrusted workers `"limits": { "memory_mb": 512, "cpu_percent": 50 }` instead of hoping they behave. | A runaway worker is restarted instead of freezing the user's machine. |
 
 ## Workflow
 
@@ -431,6 +438,8 @@ change.
 - Backend first (endpoint + `/health` stays green), then frontend, then capabilities.
 - After each step: `openshell status`, `openshell logs --errors`, and exercise the endpoint:
   `curl` the service URL from `openshell status`, or call a capability: `openshell call cap_<name> '<json>'`.
+- Run one-off commands in a service's environment (its cwd, variables, bundled runtimes):
+  `openshell exec backend -- python -m pip install -r requirements.txt`.
 
 ### 5. Verify the UI like a user
 
@@ -1133,9 +1142,31 @@ overrides, then `dist`, then the development settings.
 | `background` | `keep` | Mobile platforms: `pause` stops the service while the app is in the background and starts it again afterwards |
 | `stop_timeout_ms` | `runtime.shutdown_timeout_ms` | Grace period before a forced kill (Unix; Windows terminates the tree immediately) |
 | `requires` | `{}` | Runtime versions the service needs, e.g. `{ "python": ">=3.10", "java": ">=17" }`. Known runtimes: `python`, `node`, `java`, `dotnet`, `go`, `rust`. Checked by `openshell doctor` (error) and when the app starts (warning in the service's log). The frontend has the same field for its dev server (`"requires": { "node": ">=18" }`) |
+| `limits` | – | Resource limits for the whole process tree: `{ "memory_mb", "cpu_percent", "processes" }`. See [Resource limits](#resource-limits) |
 
 Version requirements: `>=3.10`, `>3`, `<=21`, `<4`, `=3.12.1`, `3.12` (same as `=3.12`, matches 3.12.x),
 `^1.2` (`>=1.2 <2`), `~1.2` (`>=1.2 <1.3`), combined with commas: `">=3.10, <3.13"`.
+
+### Resource limits
+
+```json
+{ "name": "worker", "command": ["python", "worker.py"],
+  "limits": { "memory_mb": 512, "cpu_percent": 50, "processes": 8 } }
+```
+
+| Limit | Meaning | Windows | macOS, Linux, Android |
+|---|---|---|---|
+| `memory_mb` | Resident memory of the whole tree (as in `openshell status`) | watchdog | watchdog |
+| `cpu_percent` | Percent of one core (`50` = half a core, `200` = two cores) | hard (job object CPU rate) | not supported – a warning is logged |
+| `processes` | Number of processes in the tree (protects against fork loops) | hard (job object) | watchdog |
+
+*Hard* limits are enforced by the operating system: a process that wants more CPU is throttled, a process that
+would exceed the process count cannot start. The *watchdog* measures the tree every 2 seconds and stops a service
+that is over its limit; the service is then restarted according to `restart` (crash-loop protection with
+`max_restarts` applies) and `last_error` says which limit was exceeded. A process that allocates very fast can
+briefly go past `memory_mb` before the next measurement stops it. What the current platform does is reported
+in `platform.limits` of `/v1/status` (`hard`, `watchdog` or `none` per limit). Note that on Windows a shell string
+command runs through `cmd.exe`, which counts as one process.
 
 Every process also receives `OPENSHELL=1`, `OPENSHELL_MODE`, `OPENSHELL_SERVICE`, `OPENSHELL_PROJECT_ROOT`,
 `OPENSHELL_CONTROL_URL`, `OPENSHELL_DATA_DIR` (writable per-app data directory – per user for installed apps; store
@@ -1236,6 +1267,32 @@ folders are put in front of `PATH` for every service, setup and build step, func
 or `npm install` use the bundled copy. `openshell package` ships the folder with the app. A runtime is built for one
 operating system: build installers on each system (the release workflow runs `openshell runtime install` there).
 Downloaded runtimes do not belong in git; `runtime add` adds the folder to `.gitignore`.
+
+### `openshell.lock`
+
+`openshell runtime install` pins every runtime in `openshell.lock` next to `openshell.json`: the exact version and,
+per operating system and architecture, the download URL and SHA-256. Commit it. Later installs on other machines,
+in CI and in the release workflow then download exactly these files, so every build ships the same runtime.
+
+```json
+{
+  "version": 1,
+  "runtimes": {
+    "python": {
+      "version": "3.12.7",
+      "files": {
+        "windows-x86_64": { "url": "https://github.com/…/cpython-3.12.7+…-install_only.tar.gz", "sha256": "…" }
+      }
+    }
+  }
+}
+```
+
+* A system that is not pinned yet resolves the pinned *version* and adds its file.
+* Changing the version in `runtimes` so that the pin no longer matches re-resolves and re-pins.
+* `openshell runtime install --update` ignores the pins and takes the newest matching version.
+* `openshell runtime install --locked` installs only what is pinned and fails otherwise (use it in CI).
+* `openshell doctor` warns when a runtime is not pinned or the installed one differs from the pin.
 
 ## `capabilities[]`
 
@@ -2146,7 +2203,7 @@ FILE: docs/cli.md
 
 Global option: `-p, --project <dir>` – project directory (default: current directory or the nearest parent with an
 `openshell.json`). Environment: `OPENSHELL_LOG` (log filter, e.g. `debug`), `OPENSHELL_DESKTOP` (path of the desktop
-binary), `NO_COLOR`, `OPENSHELL_APPS_DIR` (installed bundles), `OPENSHELL_ANDROID_MODE` (`termux` / `app`, see
+binary), `OPENSHELL_WORKER_THREADS` (Tokio worker threads of the CLI and the headless shell, default `min(cores, 4)`), `NO_COLOR`, `OPENSHELL_APPS_DIR` (installed bundles), `OPENSHELL_ANDROID_MODE` (`termux` / `app`, see
 [platforms.md](platforms.md#termux-apps-on-the-phone)).
 
 ## Project setup
@@ -2169,7 +2226,7 @@ binary), `NO_COLOR`, `OPENSHELL_APPS_DIR` (installed bundles), `OPENSHELL_ANDROI
 | `openshell update` | Check `package.update_url` for a newer release and print the download for this system. |
 | `openshell runtime` | Bundled runtimes: declared, installed version, `requires` checks. |
 | `openshell runtime add <python\|node\|java> [version] [--path dir] [--no-install]` | Declare a runtime in `runtimes` and download it into the project (see [configuration.md](configuration.md#runtimes)). |
-| `openshell runtime install [name] [--force]` | Download the declared runtimes for this system (checksums verified; installed ones are skipped). |
+| `openshell runtime install [name] [--force] [--locked \| --update]` | Download the declared runtimes for this system (checksums verified; installed ones are skipped) and pin them in `openshell.lock`. `--locked` installs only pinned files (CI), `--update` re-resolves the newest matching version. See [configuration.md](configuration.md#openshelllock). |
 | `openshell runtime remove <name> [--keep-files]` | Remove a runtime from `runtimes` and delete its folder. |
 | `openshell languages` | Backend languages: support level (tested, less tested, by contract), runtime they need, templates. |
 
@@ -2178,17 +2235,18 @@ binary), `NO_COLOR`, `OPENSHELL_APPS_DIR` (installed bundles), `OPENSHELL_ANDROI
 | Command | Description |
 |---|---|
 | `openshell dev [--headless]` | Development mode. Opens the desktop window (or runs headless for the browser) and streams logs. Ctrl+C stops everything. |
-| `openshell start [--headless] [--detach]` | Production mode. `--detach` returns immediately and keeps the app running in the background. |
-| `openshell stop` | Stop the whole shell (all services, window). |
+| `openshell start [--headless] [--detach]` | Production mode. `--detach` returns immediately and keeps the app running in the background. Alias: `openshell up [-d]`. |
+| `openshell stop` | Stop the whole shell (all services, window). Alias: `openshell down`. |
 | `openshell stop <service>` | Stop one service. |
 | `openshell run <service>` | Start a stopped service (and its dependencies). |
 | `openshell restart <service>` | Restart a service and wait until it is healthy. |
+| `openshell exec <service> -- <command…>` | Run a command with the service's working directory and environment (`OPENSHELL_*`, `PORT`, `services[].env`, bundled runtimes first in `PATH`), e.g. `openshell exec backend -- python -m pip list`. Needs the running shell; the exit code is passed through. |
 
 ## Inspecting
 
 | Command | Description |
 |---|---|
-| `openshell status [--json]` | Mode, URLs, services (state, pid, port, CPU, memory, restarts, errors), bridged pages, pending approvals. |
+| `openshell status [--json]` | Mode, URLs, the shell's own memory and CPU, services (state, pid, port, CPU, memory, restarts, errors), bridged pages, pending approvals. Alias: `openshell ps`. |
 | `openshell logs [service] [-f] [-n 100] [--errors] [--grep <text>]` | Logs of all or one service. |
 | `openshell audit [-n 30]` | Recent agent actions. |
 | `openshell remote` | Remote gateway: URLs, MCP endpoint, TLS fingerprint, allowlist, exposed services, paired devices, blocked addresses, shared token and an MCP client configuration (`runtime.remote`). |
@@ -2343,8 +2401,9 @@ profile `/mcp` and `/v1/tools` – with the session's scopes. With `agents.enabl
 |---|---|---|
 | `GET /v1/health` | – | `{ ok, app, mode, host, platform, version }` |
 | `GET /sdk.js`, `GET /bridge.js` | – | Frontend SDK, UI bridge script |
-| `GET /v1/status` (alias `/v1/info`) | admin | App, mode, host, platform capabilities, pid, URLs, services, bridged pages, pending approvals, agent permissions, `in_background`, `keep_alive`, `remote` |
+| `GET /v1/status` (alias `/v1/info`) | admin | App, mode, host, platform capabilities (incl. `limits`: `hard` / `watchdog` / `none` per resource limit), pid, URLs, services (with `metrics`), `shell` (memory, CPU, CPU time and sampling interval of the shell process), bridged pages, pending approvals, agent permissions, `in_background`, `keep_alive`, `remote` |
 | `POST /v1/services/{name}/{start\|stop\|restart}` | admin | Change the desired state (returns immediately) |
+| `GET /v1/services/{name}/env` | admin | `cwd` and `env` the runtime gives the service's processes (used by `openshell exec`; may contain secrets from `services[].env`) |
 | `GET /v1/logs?service=&since=&limit=&contains=&errors_only=` | admin | `{ lines: [{ seq, ts, service, stream, text }], last_seq }` |
 | `POST /v1/shutdown` | admin | Stop all services and exit |
 | `GET /v1/approvals` | admin | `{ pending: [{ id, agent, tool, permission, summary, args, created_at, expires_at }] }` |

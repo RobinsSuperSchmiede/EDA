@@ -484,6 +484,34 @@ pub struct ServiceConfig {
     /// `java`, `dotnet`, `go`, `rust`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub requires: BTreeMap<String, String>,
+    /// Resource limits for the service's whole process tree (memory, CPU, process count).
+    /// How each limit is enforced depends on the platform (`platform.limits` in `/v1/status`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<LimitsConfig>,
+}
+
+/// Resource limits for one service. Every limit applies to the whole process tree
+/// (e.g. `cmd` -> `npm` -> `node`), like the metrics shown in `openshell status`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LimitsConfig {
+    /// Maximum resident memory in megabytes. A service that exceeds it is stopped and then
+    /// restarted according to its restart policy (crash-loop protection applies).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_mb: Option<u64>,
+    /// Maximum CPU usage in percent of one core (`50` = half a core, `200` = two cores).
+    /// Hard limit on Windows; reported as unsupported on other platforms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<u32>,
+    /// Maximum number of processes in the tree (protects against fork loops).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processes: Option<u32>,
+}
+
+impl LimitsConfig {
+    pub fn is_empty(&self) -> bool {
+        self.memory_mb.is_none() && self.cpu_percent.is_none() && self.processes.is_none()
+    }
 }
 
 fn default_max_restarts() -> u32 {
@@ -517,6 +545,7 @@ impl ServiceConfig {
             platforms: None,
             background: None,
             stop_timeout_ms: None,
+            limits: None,
             requires: BTreeMap::new(),
         }
     }

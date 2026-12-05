@@ -133,6 +133,23 @@ pub fn validate(config: &Config) -> Vec<Issue> {
         if s.background == Some(BackgroundPolicy::Pause) && s.external {
             issues.push(Issue::warning(format!("{p}.background"), "ignored for external services"));
         }
+        if let Some(l) = &s.limits {
+            if s.external {
+                issues.push(Issue::warning(format!("{p}.limits"), "ignored for external services"));
+            }
+            if l.memory_mb.is_some_and(|m| m < 8) {
+                issues.push(Issue::error(format!("{p}.limits.memory_mb"), "must be at least 8 (megabytes)"));
+            }
+            if l.cpu_percent.is_some_and(|c| c == 0 || c > 100_000) {
+                issues.push(Issue::error(
+                    format!("{p}.limits.cpu_percent"),
+                    "must be between 1 and 100000 (percent of one core)",
+                ));
+            }
+            if l.processes == Some(0) {
+                issues.push(Issue::error(format!("{p}.limits.processes"), "must be at least 1"));
+            }
+        }
     }
 
     // --- remote access ------------------------------------------------------

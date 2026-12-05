@@ -2,7 +2,7 @@
 
 Global option: `-p, --project <dir>` – project directory (default: current directory or the nearest parent with an
 `openshell.json`). Environment: `OPENSHELL_LOG` (log filter, e.g. `debug`), `OPENSHELL_DESKTOP` (path of the desktop
-binary), `NO_COLOR`, `OPENSHELL_APPS_DIR` (installed bundles), `OPENSHELL_ANDROID_MODE` (`termux` / `app`, see
+binary), `OPENSHELL_WORKER_THREADS` (Tokio worker threads of the CLI and the headless shell, default `min(cores, 4)`), `NO_COLOR`, `OPENSHELL_APPS_DIR` (installed bundles), `OPENSHELL_ANDROID_MODE` (`termux` / `app`, see
 [platforms.md](platforms.md#termux-apps-on-the-phone)).
 
 ## Project setup
@@ -25,7 +25,7 @@ binary), `NO_COLOR`, `OPENSHELL_APPS_DIR` (installed bundles), `OPENSHELL_ANDROI
 | `openshell update` | Check `package.update_url` for a newer release and print the download for this system. |
 | `openshell runtime` | Bundled runtimes: declared, installed version, `requires` checks. |
 | `openshell runtime add <python\|node\|java> [version] [--path dir] [--no-install]` | Declare a runtime in `runtimes` and download it into the project (see [configuration.md](configuration.md#runtimes)). |
-| `openshell runtime install [name] [--force]` | Download the declared runtimes for this system (checksums verified; installed ones are skipped). |
+| `openshell runtime install [name] [--force] [--locked \| --update]` | Download the declared runtimes for this system (checksums verified; installed ones are skipped) and pin them in `openshell.lock`. `--locked` installs only pinned files (CI), `--update` re-resolves the newest matching version. See [configuration.md](configuration.md#openshelllock). |
 | `openshell runtime remove <name> [--keep-files]` | Remove a runtime from `runtimes` and delete its folder. |
 | `openshell languages` | Backend languages: support level (tested, less tested, by contract), runtime they need, templates. |
 
@@ -34,17 +34,18 @@ binary), `NO_COLOR`, `OPENSHELL_APPS_DIR` (installed bundles), `OPENSHELL_ANDROI
 | Command | Description |
 |---|---|
 | `openshell dev [--headless]` | Development mode. Opens the desktop window (or runs headless for the browser) and streams logs. Ctrl+C stops everything. |
-| `openshell start [--headless] [--detach]` | Production mode. `--detach` returns immediately and keeps the app running in the background. |
-| `openshell stop` | Stop the whole shell (all services, window). |
+| `openshell start [--headless] [--detach]` | Production mode. `--detach` returns immediately and keeps the app running in the background. Alias: `openshell up [-d]`. |
+| `openshell stop` | Stop the whole shell (all services, window). Alias: `openshell down`. |
 | `openshell stop <service>` | Stop one service. |
 | `openshell run <service>` | Start a stopped service (and its dependencies). |
 | `openshell restart <service>` | Restart a service and wait until it is healthy. |
+| `openshell exec <service> -- <command…>` | Run a command with the service's working directory and environment (`OPENSHELL_*`, `PORT`, `services[].env`, bundled runtimes first in `PATH`), e.g. `openshell exec backend -- python -m pip list`. Needs the running shell; the exit code is passed through. |
 
 ## Inspecting
 
 | Command | Description |
 |---|---|
-| `openshell status [--json]` | Mode, URLs, services (state, pid, port, CPU, memory, restarts, errors), bridged pages, pending approvals. |
+| `openshell status [--json]` | Mode, URLs, the shell's own memory and CPU, services (state, pid, port, CPU, memory, restarts, errors), bridged pages, pending approvals. Alias: `openshell ps`. |
 | `openshell logs [service] [-f] [-n 100] [--errors] [--grep <text>]` | Logs of all or one service. |
 | `openshell audit [-n 30]` | Recent agent actions. |
 | `openshell remote` | Remote gateway: URLs, MCP endpoint, TLS fingerprint, allowlist, exposed services, paired devices, blocked addresses, shared token and an MCP client configuration (`runtime.remote`). |

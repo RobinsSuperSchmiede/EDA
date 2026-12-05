@@ -4,6 +4,7 @@
 //! openshell runtime                 # declared runtimes, installed versions, requirement checks
 //! openshell runtime add node 22     # declare in openshell.json and download into runtimes/node
 //! openshell runtime install         # download every declared runtime missing on this system
+//!                                   # (pinned in openshell.lock; --locked in CI, --update to upgrade)
 //! openshell runtime remove node     # drop it from openshell.json and delete the folder
 //! ```
 
@@ -13,13 +14,14 @@ use crate::output::{self, bold, dim, green, red, yellow};
 use anyhow::{bail, Result};
 use openshell_core::config::runtimes::{runtime, RUNTIMES};
 use openshell_core::runtime::runtimes::{bundled, check_requirements};
+use openshell_core::runtimes::LockMode;
 use serde_json::json;
 use std::path::Path;
 
 pub enum Action {
     List,
     Add { name: String, version: Option<String>, path: Option<String>, install: bool },
-    Install { name: Option<String>, force: bool },
+    Install { name: Option<String>, force: bool, mode: LockMode },
     Remove { name: String, keep_files: bool },
 }
 
@@ -29,13 +31,13 @@ pub async fn run(dir: &Path, action: Action) -> Result<()> {
         Action::Add { name, version, path, install: do_install } => {
             add(dir, &name, version, path)?;
             if do_install {
-                install(dir, Some(name), false).await
+                install(dir, Some(name), false, LockMode::Use).await
             } else {
                 println!("  {} run {} to download it", dim("•"), bold("openshell runtime install"));
                 Ok(())
             }
         }
-        Action::Install { name, force } => install(dir, name, force).await,
+        Action::Install { name, force, mode } => install(dir, name, force, mode).await,
         Action::Remove { name, keep_files } => remove(dir, &name, keep_files),
     }
 }
@@ -160,7 +162,7 @@ fn ignore_in_git(root: &Path, folder: &str) -> Result<()> {
     Ok(())
 }
 
-async fn install(dir: &Path, name: Option<String>, force: bool) -> Result<()> {
+async fn install(dir: &Path, name: Option<String>, force: bool, mode: LockMode) -> Result<()> {
     let p = load_project(dir)?;
     let names: Vec<String> = match name {
         Some(n) => vec![n],
@@ -173,7 +175,10 @@ async fn install(dir: &Path, name: Option<String>, force: bool) -> Result<()> {
     let mut failed = 0;
     for n in names {
         println!("{}", bold(&n));
-        match openshell_core::runtimes::install(&p, &n, force, |line| println!("  {} {line}", dim("·"))).await
+        match openshell_core::runtimes::install_with(&p, &n, force, mode, |line| {
+            println!("  {} {line}", dim("·"))
+        })
+        .await
         {
             Ok(i) => {
                 output::ok(&format!("{} {} ready in {}", n, i.version, dim(&p.config.runtimes[&n].path(&n))))

@@ -246,7 +246,11 @@ ui_snapshot`, …) and the packaging steps on its own. See [docs/ai/README.md](d
   frontend get a console window (services, data browser, functions) or run tray-only.
 - **Runtime manager** – dependency-ordered start, one-time setup (`npm install`), build steps, HTTP/TCP health checks,
   restart policies with backoff and crash-loop protection, dynamic ports and `${services.x.url}` variables, logs,
-  CPU/memory per process tree, process-tree cleanup (Windows job objects, Unix process groups), external services.
+  CPU/memory per process tree, resource limits per service (memory, CPU, process count), process-tree cleanup
+  (Windows job objects, Unix process groups), external services. Like Docker Compose, but native processes: no
+  daemon, no VM, no images.
+- **Reproducible runtimes** – Python, Node.js or a JRE bundled into the app, pinned with checksums in
+  `openshell.lock`; `requires` checks the versions an app needs.
 - **Frontend manager** – dev servers with HMR, production builds served by OpenShell with `/api` reverse proxy,
   external URLs; framework-agnostic.
 - **Desktop integration** – window settings, loading screen, runtime panel, tray, notifications, close-to-tray /
@@ -256,7 +260,8 @@ ui_snapshot`, …) and the packaging steps on its own. See [docs/ai/README.md](d
   AI provider discovery (Ollama, LM Studio, configured providers).
 - **Security** – permission scopes per mode, human approvals, append-only audit log, project-scoped file access,
   loopback-only control API with tokens, Host and Origin checks.
-- **Developer experience** – CLI (`init`, `create`, `dev`, `doctor`, `logs`, `package`, …), 8 templates, JSON Schema
+- **Developer experience** – CLI (`init`, `create`, `dev`, `doctor`, `logs`, `package`, compose-style `up` / `down` /
+  `ps` / `exec`, …), 8 templates, JSON Schema
   for editor completion, frontend SDK, `openshell doctor`.
 - **Installers** – per-app branded installers without compiling desktop code.
 
@@ -277,10 +282,11 @@ ui_snapshot`, …) and the packaging steps on its own. See [docs/ai/README.md](d
 
 ## Project status
 
-**Alpha (0.1).** Tested end to end on Windows 11: desktop shell, services in Python / Node / Java / C++, monitoring,
-CLI, MCP in both profiles, OpenAPI import, UI automation, approvals, NSIS installers. macOS and Linux build in CI but
-have seen little manual testing. APIs and the config format may still change before 1.0. Next: bundled runtimes,
-auto-updates, code signing, screenshot fallback for UI automation – see the [roadmap](ROADMAP.md).
+**Alpha (0.3).** Tested end to end on Windows 11: desktop shell, services in Python / Node / Java / C++, monitoring,
+resource limits, CLI, MCP in both profiles, OpenAPI import, UI automation, approvals, NSIS installers. Every template
+runs end to end in CI on Windows, macOS and Linux, and a benchmark job keeps startup, memory and idle CPU within
+budget. APIs and the config format may still change before 1.0. Next: automatic updates, deep links, the Android app
+on real devices, screenshot fallback for UI automation – see the [roadmap](ROADMAP.md).
 
 ## Repository layout
 

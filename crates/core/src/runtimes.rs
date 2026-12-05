@@ -10,6 +10,10 @@
 //! `runtimes/<name>/` (or the configured `path`) with a `.openshell-runtime.json` that records
 //! version, source and URL. A runtime is built for one operating system and architecture: build
 //! installers on each system (the release workflow does) instead of copying a runtime folder.
+//!
+//! `openshell.lock` pins the exact version and, per operating system and architecture, the URL
+//! and SHA-256 of every runtime, so later installs (other machines, CI, the release workflow) get
+//! the same bytes.
 
 use anyhow::{anyhow, bail, Context, Result};
 use openshell_config::runtimes::{runtime, Version};
@@ -21,6 +25,86 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub const MARKER: &str = ".openshell-runtime.json";
+
+/// File name of the lock file in the project root.
+pub const LOCK_FILE: &str = "openshell.lock";
+
+/// `openshell.lock`: exact runtime versions and the files that were downloaded for them.
+/// Written by `openshell runtime install`; commit it to version control.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LockFile {
+    /// Format version of the lock file.
+    pub version: u32,
+    #[serde(default)]
+    pub runtimes: std::collections::BTreeMap<String, LockedRuntime>,
+}
+
+impl Default for LockFile {
+    fn default() -> Self {
+        Self { version: 1, runtimes: Default::default() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LockedRuntime {
+    /// Exact version, e.g. `3.12.7`.
+    pub version: String,
+    /// Download per `<os>-<arch>` (`windows-x86_64`, `macos-aarch64`, ...).
+    #[serde(default)]
+    pub files: std::collections::BTreeMap<String, LockedFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LockedFile {
+    pub url: String,
+    pub sha256: String,
+}
+
+impl LockFile {
+    /// The project's lock file; `None` if there is none.
+    pub fn read(root: &Path) -> Result<Option<Self>> {
+        let path = root.join(LOCK_FILE);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Ok(Some(
+                serde_json::from_str(&text).with_context(|| format!("{} is not valid", path.display()))?,
+            )),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("cannot read {}", path.display())),
+        }
+    }
+
+    pub fn write(&self, root: &Path) -> Result<()> {
+        let mut text = serde_json::to_string_pretty(self)?;
+        text.push('\n');
+        std::fs::write(root.join(LOCK_FILE), text).context("cannot write openshell.lock")
+    }
+
+    /// The pinned entry for `name`, if it still satisfies the declared version.
+    pub fn pinned(&self, name: &str, declared: Option<&str>) -> Option<&LockedRuntime> {
+        let l = self.runtimes.get(name)?;
+        let ok = match declared.and_then(Version::parse) {
+            Some(want) => Version::parse(&l.version).is_some_and(|got| got.starts_with(&want)),
+            None => true,
+        };
+        ok.then_some(l)
+    }
+}
+
+/// Key of a platform in `openshell.lock`.
+pub fn platform_key(os: &str, arch: &str) -> String {
+    format!("{os}-{arch}")
+}
+
+/// How `install` uses `openshell.lock`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LockMode {
+    /// Install the pinned version and file when there is one, pin new ones (default).
+    Use,
+    /// Only install what the lock file pins for this platform; never resolve or change it (CI).
+    Locked,
+    /// Ignore the pins: resolve the newest version that matches `runtimes`, then pin it.
+    Update,
+}
 
 /// What `.openshell-runtime.json` records about an installed runtime.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -286,11 +370,23 @@ fn sha256_file(path: &Path) -> Result<String> {
     Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Download, verify and unpack a runtime into its folder. `progress` gets short status lines.
+/// Download, verify and unpack a runtime into its folder, using and updating `openshell.lock`.
+/// `progress` gets short status lines.
 pub async fn install(
     project: &Project,
     name: &str,
     force: bool,
+    progress: impl Fn(&str),
+) -> Result<Installed> {
+    install_with(project, name, force, LockMode::Use, progress).await
+}
+
+/// [`install`] with an explicit [`LockMode`].
+pub async fn install_with(
+    project: &Project,
+    name: &str,
+    force: bool,
+    mode: LockMode,
     progress: impl Fn(&str),
 ) -> Result<Installed> {
     let entry = project.config.runtimes.get(name).ok_or_else(|| {
@@ -298,20 +394,70 @@ pub async fn install(
     })?;
     let dir = project.root.join(entry.path(name));
     let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
+    let key = platform_key(os, arch);
+    let mut lock = LockFile::read(&project.root)?.unwrap_or_default();
+    let pinned = match mode {
+        LockMode::Update => None,
+        _ => lock.pinned(name, entry.version()).cloned(),
+    };
+    if mode == LockMode::Locked {
+        match &pinned {
+            None => bail!(
+                "`{name}` is not pinned in {LOCK_FILE} (or the pin no longer matches `runtimes.{name}`) – \
+                 run `openshell runtime install` without --locked and commit {LOCK_FILE}"
+            ),
+            Some(l) if !l.files.contains_key(&key) => bail!(
+                "{LOCK_FILE} pins {name} {} but has no file for {key} – run `openshell runtime install` \
+                 on this system without --locked",
+                l.version
+            ),
+            _ => {}
+        }
+    }
     if let Some(have) = installed(&dir) {
-        let matches = entry
-            .version()
-            .and_then(Version::parse)
-            .zip(Version::parse(&have.version))
-            .map(|(want, got)| got.starts_with(&want))
-            .unwrap_or(true);
-        if !force && matches && have.os == os && have.arch == arch {
+        let matches = match &pinned {
+            Some(l) => have.version == l.version,
+            None => entry
+                .version()
+                .and_then(Version::parse)
+                .zip(Version::parse(&have.version))
+                .map(|(want, got)| got.starts_with(&want))
+                .unwrap_or(true),
+        };
+        if !force && matches && have.os == os && have.arch == arch && mode != LockMode::Update {
             progress(&format!("{name} {} is already installed in {}", have.version, entry.path(name)));
+            if mode == LockMode::Use && pin(&mut lock, name, &key, &have.version, &have.url, &have.sha256) {
+                lock.write(&project.root)?;
+                progress(&format!("pinned {name} {} in {LOCK_FILE}", have.version));
+            }
             return Ok(have);
         }
     }
-    progress(&format!("looking up {name} {}", entry.version().unwrap_or("(default version)")));
-    let dl = resolve(name, entry.version(), os, arch).await?;
+    let dl = match pinned.as_ref() {
+        Some(l) if l.files.contains_key(&key) => {
+            let f = &l.files[&key];
+            progress(&format!("{name} {} pinned in {LOCK_FILE}", l.version));
+            Download {
+                version: l.version.clone(),
+                url: f.url.clone(),
+                file: f.url.rsplit('/').next().unwrap_or(&f.url).to_string(),
+                sha256: f.sha256.clone(),
+                source: runtime(name).and_then(|r| r.bundle).map(|b| b.source).unwrap_or(LOCK_FILE),
+            }
+        }
+        Some(l) => {
+            progress(&format!("looking up {name} {} (pinned in {LOCK_FILE}) for {key}", l.version));
+            let dl = resolve(name, Some(&l.version), os, arch).await?;
+            if dl.version != l.version {
+                bail!("{name} {} is not available for {key} (found {})", l.version, dl.version);
+            }
+            dl
+        }
+        None => {
+            progress(&format!("looking up {name} {}", entry.version().unwrap_or("(default version)")));
+            resolve(name, entry.version(), os, arch).await?
+        }
+    };
     progress(&format!("downloading {} from {}", dl.file, dl.source));
     let client = client()?;
     let resp = client.get(&dl.url).send().await.with_context(|| format!("cannot reach {}", dl.url))?;
@@ -340,7 +486,73 @@ pub async fn install(
         sha256: dl.sha256,
     };
     std::fs::write(dir.join(MARKER), serde_json::to_vec_pretty(&info)?)?;
+    if mode != LockMode::Locked && pin(&mut lock, name, &key, &info.version, &info.url, &info.sha256) {
+        lock.write(&project.root)?;
+        progress(&format!("pinned {name} {} in {LOCK_FILE}", info.version));
+    }
     Ok(info)
+}
+
+/// Record a download in the lock file. Returns whether anything changed.
+fn pin(lock: &mut LockFile, name: &str, key: &str, version: &str, url: &str, sha256: &str) -> bool {
+    let entry = lock
+        .runtimes
+        .entry(name.to_string())
+        .or_insert_with(|| LockedRuntime { version: version.to_string(), files: Default::default() });
+    if entry.version != version {
+        // a new version invalidates the files pinned for the old one
+        entry.version = version.to_string();
+        entry.files.clear();
+    }
+    let file = LockedFile { url: url.to_string(), sha256: sha256.to_string() };
+    if entry.files.get(key) == Some(&file) {
+        return false;
+    }
+    entry.files.insert(key.to_string(), file);
+    true
+}
+
+/// Differences between installed runtimes and `openshell.lock` (for `openshell doctor`).
+/// `Ok` lines are fine, `Err` lines are problems.
+pub fn lock_report(project: &Project) -> Vec<std::result::Result<String, String>> {
+    let mut out = Vec::new();
+    if project.config.runtimes.is_empty() {
+        return out;
+    }
+    let lock = match LockFile::read(&project.root) {
+        Ok(Some(l)) => l,
+        Ok(None) => {
+            out.push(Err(format!(
+                "no {LOCK_FILE} – run `openshell runtime install` to pin the runtime versions, then commit it"
+            )));
+            return out;
+        }
+        Err(e) => {
+            out.push(Err(format!("{e:#}")));
+            return out;
+        }
+    };
+    let key = platform_key(std::env::consts::OS, std::env::consts::ARCH);
+    for (name, entry) in &project.config.runtimes {
+        let Some(pin) = lock.pinned(name, entry.version()) else {
+            out.push(Err(format!(
+                "{name} is not pinned in {LOCK_FILE} (or the pin does not match `runtimes.{name}`) – run `openshell runtime install`"
+            )));
+            continue;
+        };
+        match installed(&project.root.join(entry.path(name))) {
+            Some(i) if i.version != pin.version => out.push(Err(format!(
+                "{name} {} is installed but {LOCK_FILE} pins {} – run `openshell runtime install --force`",
+                i.version, pin.version
+            ))),
+            Some(i) if pin.files.get(&key).is_some_and(|f| f.sha256 != i.sha256) => out.push(Err(format!(
+                "{name} {} was installed from a different file than {LOCK_FILE} pins – run `openshell runtime install --force`",
+                i.version
+            ))),
+            _ => out.push(Ok(format!("{name} pinned to {} in {LOCK_FILE}", pin.version))),
+        }
+    }
+    out
 }
 
 fn tempfile_in(root: &Path) -> Result<PathBuf> {
@@ -385,6 +597,96 @@ mod tests {
         assert!(pinned.version.starts_with("3.11."), "{pinned:?}");
         let node20 = resolve("node", Some("20"), "windows", "x86_64").await.unwrap();
         assert!(node20.version.starts_with("20."), "{node20:?}");
+    }
+
+    fn project_with(runtimes: &str) -> (tempfile::TempDir, Project) {
+        let dir = tempfile::tempdir().unwrap();
+        let config =
+            openshell_config::parse_json(&format!(r#"{{"app":{{"name":"t"}},"runtimes":{runtimes}}}"#))
+                .unwrap();
+        let project = Project {
+            root: dir.path().to_path_buf(),
+            config_path: dir.path().join("openshell.json"),
+            config,
+            state_dir_override: None,
+        };
+        (dir, project)
+    }
+
+    fn key() -> String {
+        platform_key(std::env::consts::OS, std::env::consts::ARCH)
+    }
+
+    #[test]
+    fn pins_follow_the_declared_version() {
+        let mut lock = LockFile::default();
+        assert!(pin(&mut lock, "python", "linux-x86_64", "3.12.7", "https://x/a.tgz", "aa"));
+        assert!(!pin(&mut lock, "python", "linux-x86_64", "3.12.7", "https://x/a.tgz", "aa"), "unchanged");
+        assert!(pin(&mut lock, "python", "windows-x86_64", "3.12.7", "https://x/b.tgz", "bb"));
+        assert_eq!(lock.runtimes["python"].files.len(), 2);
+        assert!(lock.pinned("python", Some("3.12")).is_some());
+        assert!(lock.pinned("python", Some("3")).is_some());
+        assert!(lock.pinned("python", None).is_some());
+        assert!(lock.pinned("python", Some("3.13")).is_none(), "declared version moved on");
+        assert!(lock.pinned("node", None).is_none());
+        // a new version drops the files of the old one
+        assert!(pin(&mut lock, "python", "linux-x86_64", "3.13.1", "https://x/c.tgz", "cc"));
+        assert_eq!(lock.runtimes["python"].files.len(), 1);
+    }
+
+    #[test]
+    fn lock_file_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(LockFile::read(dir.path()).unwrap(), None);
+        let mut lock = LockFile::default();
+        pin(&mut lock, "node", "macos-aarch64", "22.11.0", "https://nodejs.org/n.tar.gz", "ff");
+        lock.write(dir.path()).unwrap();
+        assert_eq!(LockFile::read(dir.path()).unwrap(), Some(lock));
+        std::fs::write(dir.path().join(LOCK_FILE), "{").unwrap();
+        assert!(LockFile::read(dir.path()).is_err());
+    }
+
+    #[tokio::test]
+    async fn locked_mode_never_resolves() {
+        let (_d, p) = project_with(r#"{"python":"3.12"}"#);
+        let err = install_with(&p, "python", false, LockMode::Locked, |_| {}).await.unwrap_err();
+        assert!(err.to_string().contains("not pinned"), "{err:#}");
+        let mut lock = LockFile::default();
+        pin(&mut lock, "python", "plan9-mips", "3.12.7", "https://x/a.tgz", "aa");
+        lock.write(&p.root).unwrap();
+        let err = install_with(&p, "python", false, LockMode::Locked, |_| {}).await.unwrap_err();
+        assert!(err.to_string().contains("no file for"), "{err:#}");
+    }
+
+    #[tokio::test]
+    async fn installed_runtime_is_pinned_and_reported() {
+        let (_d, p) = project_with(r#"{"python":"3.12"}"#);
+        assert!(lock_report(&p)[0].as_ref().is_err_and(|e| e.contains("no openshell.lock")));
+        // a runtime installed earlier (marker written by `install`)
+        let dir = p.root.join("runtimes/python");
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = Installed {
+            name: "python".into(),
+            version: "3.12.7".into(),
+            os: std::env::consts::OS.into(),
+            arch: std::env::consts::ARCH.into(),
+            source: "test".into(),
+            url: "https://x/py.tgz".into(),
+            sha256: "abc".into(),
+        };
+        std::fs::write(dir.join(MARKER), serde_json::to_vec(&marker).unwrap()).unwrap();
+        let got = install_with(&p, "python", false, LockMode::Use, |_| {}).await.unwrap();
+        assert_eq!(got.version, "3.12.7");
+        let lock = LockFile::read(&p.root).unwrap().unwrap();
+        assert_eq!(lock.runtimes["python"].files[&key()].sha256, "abc");
+        assert!(lock_report(&p)[0].is_ok(), "{:?}", lock_report(&p));
+        // now --locked works offline, too
+        install_with(&p, "python", false, LockMode::Locked, |_| {}).await.unwrap();
+        // an installed file that differs from the pin is reported
+        let mut other = lock.clone();
+        other.runtimes.get_mut("python").unwrap().files.get_mut(&key()).unwrap().sha256 = "zzz".into();
+        other.write(&p.root).unwrap();
+        assert!(lock_report(&p)[0].as_ref().is_err_and(|e| e.contains("different file")));
     }
 
     #[test]

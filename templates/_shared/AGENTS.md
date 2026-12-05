@@ -44,7 +44,10 @@ openshell package --target bundle       # portable .osapp (Android app, Termux, 
 11. The agent layer is opt-in: `"agents": { "enabled": true }` must stay in `openshell.json` for MCP, `openshell
     call` and the UI bridge to work (`openshell agents` shows what agents may do).
 12. Pin runtime versions a service needs with `"requires": { "python": ">=3.10" }`; to ship Python, Node.js or a
-    JRE with the app, use `openshell runtime add python|node|java` instead of asking users to install them.
+    JRE with the app, use `openshell runtime add python|node|java` instead of asking users to install them, and
+    commit `openshell.lock` (exact versions and checksums).
+13. Limit heavy workers with `"limits": { "memory_mb": 512, "cpu_percent": 50, "processes": 8 }`; run one-off
+    commands in a service's environment with `openshell exec <service> -- <command>`.
 
 ## Verify a change
 

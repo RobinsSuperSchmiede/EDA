@@ -87,6 +87,7 @@ pub(crate) fn spawn(shell: Shell, listener: tokio::net::TcpListener) {
         .route("/bridge.js", get(bridge_js))
         .route("/v1/info", get(status))
         .route("/v1/status", get(status))
+        .route("/v1/services/{name}/env", get(service_env))
         .route("/v1/services/{name}/{action}", post(service_action))
         .route("/v1/logs", get(logs))
         .route("/v1/shutdown", post(shutdown))
@@ -259,12 +260,21 @@ async fn status(State(shell): State<Shell>) -> ApiResult {
         "control_url": i.control_url,
         "frontend_url": i.runtime.frontend_url(),
         "services": i.runtime.status(),
+        "shell": i.runtime.shell_metrics(),
         "databases": i.dbs.list(),
         "capabilities": shell.capabilities_summary(),
         "ui_pages": i.hub.pages(),
         "pending_approvals": i.approvals.pending(),
         "agent_permissions": i.agent_policy,
     })))
+}
+
+/// Working directory and environment of a service (`openshell exec`). Admin token only: the
+/// environment can contain secrets from `services[].env`.
+async fn service_env(State(shell): State<Shell>, Path(name): Path<String>) -> ApiResult {
+    let (cwd, env) =
+        shell.inner.runtime.service_env(&name).map_err(|e| ApiError(StatusCode::NOT_FOUND, e.to_string()))?;
+    Ok(Json(json!({ "service": name, "cwd": cwd, "env": env })))
 }
 
 async fn service_action(

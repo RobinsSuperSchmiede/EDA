@@ -12,7 +12,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/RobinsSuperSchmiede/EDA"
@@ -48,6 +48,7 @@ tempfile = "3"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"] }
 
 [profile.release]
-lto = "thin"
-codegen-units = 4
+# smallest and fastest binaries for releases; slower to build (use `cargo build` while developing)
+lto = "fat"
+codegen-units = 1
 strip = true
