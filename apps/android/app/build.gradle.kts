@@ -24,7 +24,7 @@ android {
         // Google Play requires a recent target API level for new apps and updates
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.3.0"
+        versionName = System.getenv("VERSION_NAME") ?: "0.4.0"
         ndk {
             // the Rust library is built for these ABIs (cargo ndk -t arm64-v8a -t x86_64)
             abiFilters += listOf("arm64-v8a", "x86_64")

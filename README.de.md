@@ -73,7 +73,7 @@ genügt – der Agent findet Vertrag, Templates, Prüfbefehle und Paketierung se
 
 ## Status
 
-Alpha (0.3), unter Windows 11 durchgängig getestet; macOS und Linux werden in der CI gebaut. Details, Dokumentation und
+Alpha (0.4), unter Windows 11 durchgängig getestet; macOS und Linux werden in der CI gebaut. Details, Dokumentation und
 Mitarbeit: siehe die [englische README](README.md).
 
 Lizenz: [MIT](LICENSE)

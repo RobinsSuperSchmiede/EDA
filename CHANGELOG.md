@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
 ### Changed (breaking)
 - **The remote gateway is post-quantum secure by default** (`runtime.remote.security: post-quantum`): TLS is
   always on, only TLS 1.3 with the hybrid `X25519MLKEM768` key exchange (X25519 + ML-KEM-768) and 256-bit ciphers
@@ -220,7 +222,8 @@ First public alpha.
   (`openshell guide`) and a Claude Code skill; every new project gets its own `AGENTS.md`.
 - Release workflow with prebuilt binaries for Windows, macOS (arm64, x86_64) and Linux, plus install scripts.
 
-[Unreleased]: https://github.com/RobinsSuperSchmiede/EDA/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/RobinsSuperSchmiede/EDA/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/RobinsSuperSchmiede/EDA/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/RobinsSuperSchmiede/EDA/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/RobinsSuperSchmiede/EDA/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/RobinsSuperSchmiede/EDA/compare/v0.1.0...v0.2.0

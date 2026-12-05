@@ -293,7 +293,7 @@ ui_snapshot`, …) and the packaging steps on its own. See [docs/ai/README.md](d
 
 ## Project status
 
-**Alpha (0.3).** Tested end to end on Windows 11: desktop shell, services in Python / Node / Java / C++, monitoring,
+**Alpha (0.4).** Tested end to end on Windows 11: desktop shell, services in Python / Node / Java / C++, monitoring,
 resource limits, CLI, MCP in both profiles, OpenAPI import, UI automation, approvals, NSIS installers. Every template
 runs end to end in CI on Windows, macOS and Linux, and a benchmark job keeps startup, memory and idle CPU within
 budget. APIs and the config format may still change before 1.0. Next: automatic updates, deep links, the Android app

@@ -59,7 +59,7 @@
               <a class="cta" href="download.html"><span>Download</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
               <a class="btn btn--lg" href="#what">What is it exactly?</a>
             </div>
-            <p class="note rise">Open source · MIT · alpha v0.3.0 · tested on Windows 11, builds for macOS and Linux · <a href="docs/whitepaper.html">Read the white paper →</a></p>
+            <p class="note rise">Open source · MIT · alpha v0.4.0 · tested on Windows 11, builds for macOS and Linux · <a href="docs/whitepaper.html">Read the white paper →</a></p>
           </div>
           <div class="stage-slot rise"></div>
         </div>
@@ -771,10 +771,12 @@ openshell mcp --app --start</div>
               <tbody>
                 <tr><td>Runtime, window, CLI, MCP</td><td><span class="pill">tested</span></td><td>End to end on Windows 11: services in Python, Node.js, Java and C++, monitoring, both MCP profiles, approvals, NSIS installers.</td></tr>
                 <tr><td>macOS and Linux</td><td><span class="pill wip">builds in CI</span></td><td>The shell's tests and the desktop build run in CI. Little manual testing of real apps.</td></tr>
-                <tr><td>Resource limits, <span class="mono">openshell.lock</span>, <span class="mono">up</span> / <span class="mono">down</span> / <span class="mono">ps</span> / <span class="mono">exec</span>, lower idle footprint</td><td><span class="pill">v0.3.0</span></td><td>New in this release, with tests and a benchmark in CI. CPU limits only on Windows so far.</td></tr>
+                <tr><td>Resource limits, <span class="mono">openshell.lock</span>, <span class="mono">up</span> / <span class="mono">down</span> / <span class="mono">ps</span> / <span class="mono">exec</span>, lower idle footprint</td><td><span class="pill">v0.3.0</span></td><td>Released with tests and a benchmark in CI. Hard CPU limits on Windows, on Linux since v0.4.0.</td></tr>
                 <tr><td>Release workflow, bundles, signing, remote access</td><td><span class="pill">v0.3.0</span></td><td>Released and documented, covered by tests. Little real-world use so far.</td></tr>
                 <tr><td>Android app</td><td><span class="pill wip">in progress</span></td><td>Builds in CI. Not yet run on a device, not in the Play Store.</td></tr>
                 <tr><td>Bundled runtimes, version requirements, agent sessions, device scopes, agents opt-in</td><td><span class="pill">v0.3.0</span></td><td>Released with tests. Agents are now off until an app opts in.</td></tr>
+                <tr><td>Post-quantum remote access (X25519MLKEM768, channel-bound login, <span class="mono">remote connect</span> / <span class="mono">tunnel</span>), signed bundles with <span class="mono">pull</span> / <span class="mono">push</span> and automatic updates</td><td><span class="pill">v0.4.0</span></td><td>New in this release, tested against OpenSSL 3.5. Little real-world use so far.</td></tr>
+                <tr><td>Isolation levels (<span class="mono">process</span>, <span class="mono">sandbox</span>), Linux cgroup limits, container services, deep links, shell plugins</td><td><span class="pill">v0.4.0</span></td><td>New in this release, with tests. Linux sandbox and cgroups are tested in CI only.</td></tr>
                 <tr><td>Auto-install updates, screenshot fallback, runtimes inside the Android app</td><td><span class="pill plan">planned</span></td><td>See the <a href="docs/roadmap.html">roadmap</a>.</td></tr>
               </tbody>
             </table>
@@ -914,7 +916,7 @@ curl -fsSL https://raw.githubusercontent.com/RobinsSuperSchmiede/EDA/main/script
         <div class="foot-grid">
           <div class="foot-brand">
             <a class="brand" href="index.html"><img src="assets/logo.png" alt="" />OpenShell</a>
-            <p>The app runtime that turns a web app and its backend into one desktop app. Free and open source under the MIT licence. Alpha, v0.3.0.</p>
+            <p>The app runtime that turns a web app and its backend into one desktop app. Free and open source under the MIT licence. Alpha, v0.4.0.</p>
           </div>
           <div>
             <h4>Product</h4>

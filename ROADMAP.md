@@ -167,7 +167,7 @@ Already covered: declarative multi-service config, dependency order, health chec
 ## Suggested order
 1. ✅ **Done in 0.3.0:** benchmark script, idle CPU and metrics sampling, release profile, resource limits,
    `openshell.lock`, compose-style CLI.
-2. ✅ **Done after 0.3.0:** post-quantum remote access, isolation levels, Linux cgroup limits, container backend,
+2. ✅ **Done in 0.4.0:** post-quantum remote access, isolation levels, Linux cgroup limits, container backend,
    signed bundles with `pull`/`push`, automatic updates, deep links, shell plugins.
 3. **Next:** verify the Android app on a real device, events instead of polling, `cargo install` / npm wrapper,
    networking (private ports, service names as hostnames).

@@ -41,7 +41,8 @@
         <h1 id="changelog">Changelog</h1>
 <p>All notable changes to this project are documented here. The format follows
 <a href="https://keepachangelog.com/en/1.1.0/" rel="noopener">Keep a Changelog</a> and the project uses <a href="https://semver.org/" rel="noopener">Semantic Versioning</a>.</p>
-<h2 id="unreleased"><a href="https://github.com/RobinsSuperSchmiede/EDA/compare/v0.3.0...HEAD" rel="noopener">Unreleased</a><a class="anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
+<h2 id="unreleased"><a href="https://github.com/RobinsSuperSchmiede/EDA/compare/v0.4.0...HEAD" rel="noopener">Unreleased</a><a class="anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
+<h2 id="040---2026-12-05"><a href="https://github.com/RobinsSuperSchmiede/EDA/compare/v0.3.0...v0.4.0" rel="noopener">0.4.0</a> - 2026-12-05<a class="anchor" href="#040---2026-12-05" aria-label="Link to this section">#</a></h2>
 <h3 id="changed-breaking">Changed (breaking)<a class="anchor" href="#changed-breaking" aria-label="Link to this section">#</a></h3>
 <ul><li><strong>The remote gateway is post-quantum secure by default</strong> (<code>runtime.remote.security: post-quantum</code>): TLS is
 always on, only TLS 1.3 with the hybrid <code>X25519MLKEM768</code> key exchange (X25519 + ML-KEM-768) and 256-bit ciphers
@@ -76,7 +77,12 @@ figure.</li><li>Website updated for 0.3.0: a "New in 0.3" section on the landing
 <code>up</code> / <code>down</code> / <code>ps</code> / <code>exec</code>, idle footprint), maturity tables that mark 0.3.0 features as released, and download
 cards for the Termux (Android ARM64) and Linux ARM64 command-line builds.</li></ul>
 <h3 id="fixed">Fixed<a class="anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
-<ul><li><code>openshell package --target bundle</code> packed its own output directory (an earlier bundle of the same version made
+<ul><li><strong>Lost output of short-lived processes</strong>: a service that printed a line and exited right away (e.g. <code>echo hello</code>
+with <code>restart: false</code>) sometimes showed only <code>starting: …</code> and <code>process exited</code> in its log, mostly on Windows when
+several services started at once. The supervisor reported the exit as soon as the process ended, before the tasks
+reading its stdout and stderr had stored the last lines. It now waits until the output is drained (at most 2
+seconds, for children that keep the pipes open) before it logs <code>process exited</code> and the service becomes <code>exited</code> or
+<code>crashed</code>; setup and build steps do the same before <code>setup finished</code> / <code>build finished</code>.</li><li><code>openshell package --target bundle</code> packed its own output directory (an earlier bundle of the same version made
 the new one grow without end); bundles are now written to a temporary file and stale signatures are removed.</li><li>Installing a bundle over an existing version is atomic: if the old version is in use, nothing is changed.</li></ul>
 <h2 id="030---2026-12-05"><a href="https://github.com/RobinsSuperSchmiede/EDA/compare/v0.2.1...v0.3.0" rel="noopener">0.3.0</a> - 2026-12-05<a class="anchor" href="#030---2026-12-05" aria-label="Link to this section">#</a></h2>
 <h3 id="changed-breaking-1">Changed (breaking)<a class="anchor" href="#changed-breaking-1" aria-label="Link to this section">#</a></h3>
@@ -184,7 +190,7 @@ discovery.</li><li>CLI: <code>init</code>, <code>create</code>, <code>dev</code>
 (<code>openshell guide</code>) and a Claude Code skill; every new project gets its own <code>AGENTS.md</code>.</li><li>Release workflow with prebuilt binaries for Windows, macOS (arm64, x86_64) and Linux, plus install scripts.</li></ul>
         <div class="edit"><a href="https://github.com/RobinsSuperSchmiede/EDA/blob/main/CHANGELOG.md" rel="noopener">View this page on GitHub</a></div>
       </article>
-      <aside class="docs-toc"><h4>On this page</h4><a class="l2" href="#unreleased">[Unreleased]</a><a class="l3" href="#changed-breaking">Changed (breaking)</a><a class="l3" href="#added">Added</a><a class="l3" href="#changed">Changed</a><a class="l3" href="#fixed">Fixed</a><a class="l2" href="#030---2026-12-05">[0.3.0] - 2026-12-05</a><a class="l3" href="#changed-breaking-1">Changed (breaking)</a><a class="l3" href="#performance">Performance</a><a class="l3" href="#added-1">Added</a><a class="l2" href="#021---2026-11-19">[0.2.1] - 2026-11-19</a><a class="l3" href="#fixed-1">Fixed</a><a class="l2" href="#020---2026-11-19">[0.2.0] - 2026-11-19</a><a class="l3" href="#added-2">Added</a><a class="l2" href="#010---2026-11-17">[0.1.0] - 2026-11-17</a><a class="l3" href="#added-3">Added</a></aside>
+      <aside class="docs-toc"><h4>On this page</h4><a class="l2" href="#unreleased">[Unreleased]</a><a class="l2" href="#040---2026-12-05">[0.4.0] - 2026-12-05</a><a class="l3" href="#changed-breaking">Changed (breaking)</a><a class="l3" href="#added">Added</a><a class="l3" href="#changed">Changed</a><a class="l3" href="#fixed">Fixed</a><a class="l2" href="#030---2026-12-05">[0.3.0] - 2026-12-05</a><a class="l3" href="#changed-breaking-1">Changed (breaking)</a><a class="l3" href="#performance">Performance</a><a class="l3" href="#added-1">Added</a><a class="l2" href="#021---2026-11-19">[0.2.1] - 2026-11-19</a><a class="l3" href="#fixed-1">Fixed</a><a class="l2" href="#020---2026-11-19">[0.2.0] - 2026-11-19</a><a class="l3" href="#added-2">Added</a><a class="l2" href="#010---2026-11-17">[0.1.0] - 2026-11-17</a><a class="l3" href="#added-3">Added</a></aside>
     </main>
 
     <!-- chrome:footer -->
@@ -193,7 +199,7 @@ discovery.</li><li>CLI: <code>init</code>, <code>create</code>, <code>dev</code>
         <div class="foot-grid">
           <div class="foot-brand">
             <a class="brand" href="../index.html"><img src="../assets/logo.png" alt="" />OpenShell</a>
-            <p>The app runtime that turns a web app and its backend into one desktop app. Free and open source under the MIT licence. Alpha, v0.3.0.</p>
+            <p>The app runtime that turns a web app and its backend into one desktop app. Free and open source under the MIT licence. Alpha, v0.4.0.</p>
           </div>
           <div>
             <h4>Product</h4>
