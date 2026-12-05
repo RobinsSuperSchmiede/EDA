@@ -15,7 +15,11 @@ pub const KEY_FILE: &str = "remote-key.pem";
 
 #[derive(Clone)]
 pub struct Tls {
+    /// The gateway: HTTP/2 or HTTP/1.1 (hyper's auto builder serves both).
     pub acceptor: TlsAcceptor,
+    /// Exposed HTTP ports: HTTP/1.1 only, as their proxy reads HTTP/1.1 request heads. Offering `h2`
+    /// there made browsers speak HTTP/2 and fail with ERR_HTTP2_PROTOCOL_ERROR.
+    pub http1_acceptor: TlsAcceptor,
     /// SHA-256 of the leaf certificate, `AB:CD:…`.
     pub fingerprint: String,
     pub self_signed: bool,
@@ -63,8 +67,15 @@ pub fn load(project: &Project, hosts: &[String]) -> Result<Tls> {
         .with_no_client_auth()
         .with_single_cert(certs, key)
         .context("certificate and key do not match")?;
+    let mut http1 = config.clone();
+    http1.alpn_protocols = vec![b"http/1.1".to_vec()];
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-    Ok(Tls { acceptor: TlsAcceptor::from(Arc::new(config)), fingerprint, self_signed })
+    Ok(Tls {
+        acceptor: TlsAcceptor::from(Arc::new(config)),
+        http1_acceptor: TlsAcceptor::from(Arc::new(http1)),
+        fingerprint,
+        self_signed,
+    })
 }
 
 /// A self-signed certificate for `localhost`, the device's addresses and its host name.

@@ -41,7 +41,7 @@ pub(super) fn spawn(shell: Shell, gw: Arc<Gateway>, e: ExposeConfig, listener: T
                 let _ = stream.set_nodelay(true);
                 match (e.protocol, gw.tls.clone()) {
                     (ExposeProtocol::Http, Some(tls)) => {
-                        if let Ok(s) = tls.acceptor.accept(stream).await {
+                        if let Ok(s) = tls.http1_acceptor.accept(stream).await {
                             connection(&shell, &gw, &e, peer, s, true).await;
                         }
                     }

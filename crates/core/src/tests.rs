@@ -705,6 +705,51 @@ async fn remote_gateway_over_tls_with_shared_token_off() {
     shell.shutdown().await;
 }
 
+/// Browsers offer `h2` first. The exposed HTTP ports read HTTP/1.1 request heads, so they must agree on
+/// `http/1.1` (offering `h2` made every browser fail with ERR_HTTP2_PROTOCOL_ERROR); the gateway keeps `h2`.
+#[tokio::test]
+async fn exposed_http_port_negotiates_http1_with_browsers() {
+    use crate::remote::client::Pinned;
+    let port = openshell_runtime::process::free_port().unwrap();
+    let web_port = openshell_runtime::process::free_port().unwrap();
+    let backend = hello_server("web").await;
+    let dir = tempfile::tempdir().unwrap();
+    let json = format!(
+        r#"{{"app":{{"name":"ALPN App"}},
+            "services":[{{"name":"web","external":true,"url":"http://127.0.0.1:{backend}"}}],
+            "runtime":{{"remote":{{"enabled":true,"bind":"127.0.0.1","port":{port},
+                "expose":[{{"service":"web","port":{web_port}}}]}}}}}}"#
+    );
+    let project = Project {
+        root: dir.path().to_path_buf(),
+        config_path: dir.path().join("openshell.json"),
+        config: parse_json(&json).unwrap(),
+        state_dir_override: None,
+    };
+    let shell = Shell::launch(project, Mode::Production, Arc::new(HeadlessHost::default())).await.unwrap();
+    shell.start();
+    let control = ControlClient::connect(&dir.path().join(".openshell")).await.unwrap();
+    let remote = control.get("/v1/remote").await.unwrap();
+    let fingerprint = remote["tls_fingerprint"].as_str().unwrap().to_string();
+
+    let provider = Arc::new(crate::pq::tls_provider(true));
+    let mut config = rustls::ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(crate::pq::TLS13_ONLY)
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(Pinned::new(&fingerprint, provider)))
+        .with_no_client_auth();
+    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+    for (p, expected) in [(web_port, &b"http/1.1"[..]), (port, &b"h2"[..])] {
+        let tcp = tokio::net::TcpStream::connect(("127.0.0.1", p)).await.unwrap();
+        let name = rustls::pki_types::ServerName::try_from("127.0.0.1").unwrap();
+        let tls = connector.connect(name, tcp).await.unwrap();
+        assert_eq!(tls.get_ref().1.alpn_protocol(), Some(expected), "port {p}");
+    }
+    shell.shutdown().await;
+}
+
 #[tokio::test]
 async fn remote_gateway_is_post_quantum_by_default() {
     use crate::remote::client::{self, Pairing, RemoteClient};

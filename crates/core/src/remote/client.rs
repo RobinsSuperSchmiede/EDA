@@ -85,9 +85,16 @@ impl Pairing {
 /// Accepts exactly the certificate with the pinned fingerprint; handshake signatures are still
 /// checked with it.
 #[derive(Debug)]
-struct Pinned {
+pub(crate) struct Pinned {
     fingerprint: String,
     provider: Arc<CryptoProvider>,
+}
+
+impl Pinned {
+    /// `fingerprint`: SHA-256 of the certificate as `AB:CD:…`.
+    pub(crate) fn new(fingerprint: &str, provider: Arc<CryptoProvider>) -> Self {
+        Self { fingerprint: fingerprint.to_uppercase(), provider }
+    }
 }
 
 impl ServerCertVerifier for Pinned {
