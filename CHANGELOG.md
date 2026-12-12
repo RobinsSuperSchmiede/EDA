@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- The desktop shell panicked right after start (exit code 101, "there is no reactor running") for apps that
+  declare bundled `runtimes` or `requires`: the runtime check used `tokio::task::spawn_blocking` outside a Tokio
+  runtime. It now runs on a plain thread.
 - Exposed HTTP ports (`runtime.remote.expose[]`, `protocol: http`) over TLS offered HTTP/2 in ALPN although
   their proxy speaks HTTP/1.1: every browser failed with `ERR_HTTP2_PROTOCOL_ERROR`. They now negotiate
   `http/1.1` only; the gateway still offers `h2`.
