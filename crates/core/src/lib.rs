@@ -272,7 +272,8 @@ impl Shell {
         }
         let project = self.inner.project.clone();
         let logs = self.inner.runtime.logs().clone();
-        tokio::task::spawn_blocking(move || {
+        // a plain thread: `start` is also called outside a Tokio runtime (desktop shell setup)
+        std::thread::spawn(move || {
             for b in openshell_runtime::runtimes::bundled(&project) {
                 if !b.installed() {
                     logs.system(
